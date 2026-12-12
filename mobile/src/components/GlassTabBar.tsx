@@ -106,6 +106,7 @@ export function GlassTabBar({ state, descriptors, navigation }: TabBarProps) {
 export type QuickAction = { label: string; icon: IconName; href: string; color: string };
 
 const A: Record<string, QuickAction> = {
+  oasisAi: { label: "Ask OASIS AI", icon: "zap", href: "/modules/oasis-ai", color: "#5457c4" },
   registers: { label: "View registers", icon: "check-circle", href: "/modules/register", color: "#10b981" },
   takeRegister: { label: "Take register", icon: "check-circle", href: "/modules/register", color: "#10b981" },
   addStaff: { label: "Add staff", icon: "briefcase", href: "/modules/staff?add=1", color: "#0d9488" },
@@ -125,14 +126,14 @@ const A: Record<string, QuickAction> = {
 export function quickActionsFor(role: string | null): QuickAction[] {
   switch (role) {
     case "teacher":
-      return [A.takeRegister, A.behaviour, A.marks, A.message, A.event];
+      return [A.oasisAi, A.takeRegister, A.behaviour, A.marks, A.message, A.event];
     case "bursar":
-      return [A.newInvoice, A.classInvoice, A.message];
+      return [A.oasisAi, A.newInvoice, A.classInvoice, A.message];
     case "parent":
     case "student":
-      return [];
+      return [A.oasisAi];
     default:
-      return [A.addStaff, A.addStudent, A.importStudents, A.bulkStudents, A.registers, A.newInvoice, A.classInvoice, A.message, A.event];
+      return [A.oasisAi, A.addStaff, A.addStudent, A.importStudents, A.bulkStudents, A.registers, A.newInvoice, A.classInvoice, A.message, A.event];
   }
 }
 

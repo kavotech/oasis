@@ -36,6 +36,7 @@ export type SchoolNavItem = {
 // via Realtime. See lib/school-modules.ts for build status per module.
 export const schoolNav: SchoolNavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "OASIS AI", href: "/dashboard/oasis-ai", icon: Sparkles },
   { label: "School Setup", href: "/dashboard/setup", icon: Settings2 },
   { label: "Student Management", href: "/dashboard/students", icon: Users },
   { label: "Admissions", href: "/dashboard/admissions", icon: ClipboardList },
@@ -56,6 +57,5 @@ export const schoolNav: SchoolNavItem[] = [
   { label: "Reporting", href: "/dashboard/reporting", icon: BarChart3 },
   { label: "Calendar", href: "/dashboard/calendar", icon: Calendar },
   { label: "Exams", href: "/dashboard/exams", icon: FileText },
-  { label: "AI Features", href: "/dashboard/ai-features", icon: Sparkles },
   { label: "School Analytics", href: "/dashboard/school-analytics", icon: LineChart },
 ];

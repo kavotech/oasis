@@ -22,6 +22,7 @@ const TABS = [
 type TabKey = (typeof TABS)[number]["value"];
 
 const LINKS: { href: string; icon: IconName; title: string; body: string }[] = [
+  { href: "/platform/oasis-ai", icon: "zap", title: "OASIS AI", body: "Ask about every school on OASIS" },
   { href: "/platform/admins", icon: "shield", title: "School administrators", body: "See, add and remove admins" },
   { href: "/platform/developers", icon: "code", title: "Developers & keys", body: "Who controls OASIS, plus API keys" },
 ];

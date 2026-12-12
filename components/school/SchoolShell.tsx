@@ -7,6 +7,7 @@ import { Sidebar } from "@/components/portal/Sidebar";
 import { Topbar } from "@/components/portal/Topbar";
 import { schoolNav } from "@/lib/school-nav";
 import { FirstRunTutorial } from "@/components/school/FirstRunTutorial";
+import { OasisAiLauncher } from "@/components/ai/OasisAiChat";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 
 export function SchoolShell({ children }: { children: ReactNode }) {
@@ -72,6 +73,7 @@ export function SchoolShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      {!pathname.endsWith("/oasis-ai") && <OasisAiLauncher />}
     </div>
   );
 }

@@ -16,6 +16,8 @@ import {
   Terminal,
   Inbox,
   Users,
+  Sparkles,
+  FlaskConical,
 } from "lucide-react";
 
 export type PortalNavItem = {
@@ -28,11 +30,13 @@ export type PortalNavItem = {
 // the rest are platform pages.
 export const portalNav: PortalNavItem[] = [
   { label: "Dashboard", href: "/portal/dashboard", icon: LayoutDashboard },
+  { label: "OASIS AI", href: "/portal/oasis-ai", icon: Sparkles },
   { label: "Onboarding requests", href: "/portal/requests", icon: Inbox },
   { label: "Schools", href: "/portal/schools", icon: Building2 },
   { label: "School Administrators", href: "/portal/school-admins", icon: UserCog },
   { label: "Developers", href: "/portal/developers", icon: Users },
   { label: "Keys & Developer Tools", href: "/portal/developer-tools", icon: Terminal },
+  { label: "Test accounts", href: "/portal/test-accounts", icon: FlaskConical },
   { label: "Subscriptions", href: "/portal/subscriptions", icon: CreditCard },
   { label: "Finance", href: "/portal/finance", icon: Wallet },
   { label: "Platform", href: "/portal/platform", icon: Cog },

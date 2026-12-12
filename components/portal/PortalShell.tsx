@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { FirstRunTutorial } from "@/components/school/FirstRunTutorial";
+import { OasisAiLauncher } from "@/components/ai/OasisAiChat";
 
 export function PortalShell({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -47,6 +48,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      {!pathname.endsWith("/oasis-ai") && <OasisAiLauncher />}
     </div>
   );
 }
