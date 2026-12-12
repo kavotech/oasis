@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OASIS AI Reader</title>
+<meta name="claude:search" content="A school data reader: drop in an Excel sheet, CSV, PDF class list or photo of a register and Claude finds the students, parents, staff and classes in it. Shows a review table with counts and warnings, then saves a clean CSV ready for a school system's import page. Purple and white, with a large drop zone. Also called a spreadsheet importer or student list extractor.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": []}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14142a);--ink:light-dark(#17162b,#ecebff);--mute:light-dark(#5f5d74,#a9a7c4);--line:light-dark(#e6e4f4,#2d2c4d);--card:light-dark(#f7f6ff,#1c1b38);--brand:#888cf8;--deep:#5457c4;--band:light-dark(#5457c4,#262673);--ok:light-dark(#0f8a5f,#4fd1a0);--warn:light-dark(#a35c00,#f2b35e);--bad:light-dark(#c42a4a,#ff7f97)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Newsreader,Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:28px}
+button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid transparent;padding:10px 18px;min-height:44px;font-weight:600}
+button:focus-visible,label:focus-within{outline:3px solid var(--brand);outline-offset:2px}
+.pri{background:var(--deep);color:#fff}.pri:hover{background:#4447ad}
+.sec{background:transparent;color:var(--ink);border-color:var(--line)}.sec:hover{border-color:var(--brand)}
+button:disabled{opacity:.55;cursor:default}
+.band{background:var(--band);color:#fff;padding:40px 16px 56px}
+.wrap{max-width:1240px;margin:0 auto}
+.band p{color:#e4e3ff;max-width:640px;margin:12px 0 0;font-size:17px}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start}
+#install{background:#fff;color:var(--deep)}
+.drop{margin-top:28px;display:grid;place-items:center;text-align:center;gap:10px;min-height:260px;border:2px dashed rgba(255,255,255,.55);border-radius:24px;background:rgba(255,255,255,.08);padding:28px 16px;cursor:pointer;transition:background .15s}
+.drop.on{background:rgba(255,255,255,.2)}
+.drop strong{font-size:22px;font-family:Newsreader,Georgia,serif;font-weight:500}
+.drop span{color:#e4e3ff;font-size:15px}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+main{padding:32px 16px 64px}
+.status{display:flex;gap:12px;align-items:center;padding:14px 18px;border-radius:16px;background:var(--card);margin-bottom:20px}
+.status.err{color:var(--bad)}
+.spin{width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--deep);animation:s 1s linear infinite;flex:none}
+@keyframes s{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.sum{font-family:Newsreader,Georgia,serif;font-size:24px;line-height:1.25;margin:0 0 18px;max-width:900px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.stat{background:var(--card);border-radius:16px;padding:16px}
+.stat b{display:block;font-size:40px;font-family:Newsreader,Georgia,serif;font-weight:500;line-height:1;color:var(--deep)}
+:root[data-theme=dark] .stat b{color:var(--brand)}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .stat b{color:var(--brand)}}
+.stat span{color:var(--mute);font-size:14px}
+.warn{margin:0 0 18px;padding:0;list-style:none}.warn li{color:var(--warn);font-size:14px;padding:2px 0}
+.sheets{color:var(--mute);font-size:14px;margin:0 0 18px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+.tabs button{padding:8px 16px;min-height:40px}
+.tabs button[aria-selected=true]{background:var(--deep);color:#fff}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:16px;max-height:560px;overflow-y:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{position:sticky;top:0;background:var(--bg);text-align:left;font-weight:600;color:var(--mute);padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+td small{display:block;color:var(--mute)}
+.x{background:none;border:0;color:var(--mute);min-height:32px;padding:4px 8px}.x:hover{color:var(--bad)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 8px}
+.how{margin-top:28px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.how div{background:var(--card);border-radius:16px;padding:16px;font-size:15px}
+.how b{display:block;font-family:Newsreader,Georgia,serif;font-size:20px;font-weight:500;margin-bottom:4px}
+.note{color:var(--mute);font-size:13px;margin-top:10px}
+textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)}
+[hidden]{display:none!important}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.how{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>OASIS AI Reader</h1>
+        <p>Drop in a school's file: an Excel sheet in any layout, a CSV, a PDF class list or a photo of a register. Claude finds the students, their parents, staff and classes. Check what it found, then save a CSV for the OASIS Import page.</p>
+      </div>
+      <button id="install" hidden>Install as app</button>
+    </div>
+    <label class="drop" id="drop" tabindex="0">
+      <input id="file" type="file" accept=".xlsx,.xls,.xlsm,.ods,.csv,.tsv,.txt,.pdf,.png,.jpg,.jpeg,.webp">
+      <strong>Drop a file here, or click to choose</strong>
+      <span>Excel · CSV · PDF · photo (JPG, PNG)</span>
+      <div class="row"><button class="sec" id="sampleBtn" type="button" style="color:#fff;border-color:rgba(255,255,255,.6)">Try a sample school file</button></div>
+    </label>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="status" class="status" hidden></div>
+
+  <section id="out" hidden>
+    <p class="sum" id="sum"></p>
+    <div class="stats" id="stats"></div>
+    <p class="sheets" id="sheets"></p>
+    <ul class="warn" id="warn"></ul>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="scroll"><table id="tbl"></table></div>
+    <div class="actions">
+      <button class="pri" id="save">Save students CSV</button>
+      <button class="sec" id="copy">Copy students CSV</button>
+      <button class="sec" id="saveStaff">Save staff CSV</button>
+    </div>
+    <p class="note" id="saveNote">In OASIS: School Setup → Import students &amp; parents → Upload CSV (or paste). Siblings who share a parent's phone get one parent record.</p>
+    <textarea id="csvBox" hidden readonly aria-label="Students CSV"></textarea>
+  </section>
+
+  <section class="how" id="how">
+    <div><b>1 · Drop a file</b>Several sheets, one sheet per class, a separate parents list, merged title rows: all fine.</div>
+    <div><b>2 · Claude reads it</b>It decides what each sheet holds and which column is which. Nothing is invented: missing values stay empty.</div>
+    <div><b>3 · Check and import</b>Remove any wrong rows, save the CSV and import it into the school in OASIS.</div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+let data = null, tab = "students", sampleFn = null, imagesOk = false;
+
+/* ---------- helpers ported from OASIS (normalize.ts) ---------- */
+const clean = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+const nn = (v) => clean(v) || null;
+const normPhone = (p) => (p ? p.replace(/\D/g, "").slice(-9) : "");
+const title = (s) => (s === s.toUpperCase() && /[A-Z]{2}/.test(s) ? s.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : s);
+function gender(v) { const g = clean(v).toLowerCase(); if (["m","male","boy","b","man"].includes(g)) return "male"; if (["f","female","girl","g","woman"].includes(g)) return "female"; return null; }
+function date(v) {
+  const d = clean(v); if (!d) return null; let y, m, day, r = d.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (r) [y, m, day] = [+r[1], +r[2], +r[3]];
+  else if ((r = d.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/))) { [day, m, y] = [+r[1], +r[2], +r[3]]; if (y < 100) y += y > 30 ? 1900 : 2000; if (m > 12 && day <= 12) [day, m] = [m, day]; }
+  else if (/^\d{5}$/.test(d)) return new Date(Date.UTC(1899, 11, 30) + Number(d) * 864e5).toISOString().slice(0, 10);
+  else { const t = Date.parse(d); return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); }
+  const dt = new Date(Date.UTC(y, m - 1, day));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== day || y < 1900 || y > 2100) return null;
+  return dt.toISOString().slice(0, 10);
+}
+const email = (v) => { const e = clean(v).toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null; };
+const phone = (v) => { const p = clean(v); return p.replace(/\D/g, "").length >= 9 ? p : null; };
+const gKey = (g) => normPhone(g.phone) ? "p:" + normPhone(g.phone) : g.email ? "e:" + g.email : "n:" + g.name.toLowerCase();
+function guardian(n, p, e, r) { const g = { name: title(clean(n)), phone: phone(p), email: email(e), relationship: nn(r) }; if (!g.name && !g.phone && !g.email) return null; if (!g.name) g.name = "Parent/Guardian"; return g; }
+
+function applyPlans(sheets, plans, summary) {
+  const out = { summary, sheets: [], students: [], staff: [], classes: [], warnings: [] }, parents = [], cm = new Map();
+  const addC = (c, s) => { if (!c) return; const set = cm.get(c) || new Set(); if (s) set.add(s); cm.set(c, set); };
+  for (const sh of sheets) {
+    const pl = plans.find((p) => p.sheet_name === sh.name);
+    if (!pl || pl.kind === "other") { out.sheets.push({ name: sh.name, kind: pl?.kind || "other", used: 0 }); continue; }
+    const col = (row, f) => { const i = pl.columns?.[f]; return i !== undefined && i !== null && i >= 0 ? row[i] : ""; };
+    let used = 0;
+    for (const row of sh.rows.slice(Math.max(0, (pl.header_row ?? -1) + 1))) {
+      if (!row.some((c) => clean(c))) continue;
+      if (pl.kind === "students") {
+        const name = clean(col(row, "full_name")) || ["first_name", "middle_name", "last_name"].map((f) => clean(col(row, f))).filter(Boolean).join(" ");
+        if (!name || /^(total|name|student)/i.test(name)) continue;
+        const cls = nn(col(row, "class")) ?? pl.class_for_all_rows ?? null, st = nn(col(row, "stream")) ?? pl.stream_for_all_rows ?? null;
+        out.students.push({ full_name: title(name), admission_number: nn(col(row, "admission_number")), class: cls, stream: st, gender: gender(col(row, "gender")), date_of_birth: date(col(row, "date_of_birth")),
+          guardians: [guardian(col(row, "g1_name"), col(row, "g1_phone"), col(row, "g1_email"), col(row, "g1_relationship")), guardian(col(row, "g2_name"), col(row, "g2_phone"), col(row, "g2_email"), col(row, "g2_relationship"))].filter(Boolean) });
+        addC(cls, st); used++;
+      } else if (pl.kind === "staff") {
+        const name = clean(col(row, "full_name")) || ["first_name", "last_name"].map((f) => clean(col(row, f))).filter(Boolean).join(" ");
+        if (!name || /^(total|name)$/i.test(name)) continue;
+        out.staff.push({ full_name: title(name), email: email(col(row, "email")), phone: phone(col(row, "phone")), job_title: nn(col(row, "job_title")), department: nn(col(row, "department")) }); used++;
+      } else if (pl.kind === "parents") {
+        const g = guardian(col(row, "g_name"), col(row, "g_phone"), col(row, "g_email"), col(row, "g_relationship"));
+        if (g) { parents.push({ adm: nn(col(row, "admission_number")), student: nn(col(row, "student_name")), g }); used++; }
+      } else if (pl.kind === "classes") { const c = nn(col(row, "class")); if (c) { addC(c, nn(col(row, "stream"))); used++; } }
+    }
+    out.sheets.push({ name: sh.name, kind: pl.kind, used });
+  }
+  if (parents.length) {
+    const byAdm = new Map(out.students.filter((s) => s.admission_number).map((s) => [s.admission_number.toLowerCase(), s]));
+    const byName = new Map(out.students.map((s) => [s.full_name.toLowerCase(), s]));
+    let miss = 0;
+    for (const p of parents) { const s = (p.adm && byAdm.get(p.adm.toLowerCase())) || (p.student && byName.get(p.student.toLowerCase())); if (s) { if (!s.guardians.some((g) => gKey(g) === gKey(p.g))) s.guardians.push(p.g); } else miss++; }
+    if (miss) out.warnings.push(`${miss} parent row${miss === 1 ? "" : "s"} didn't match any student in the file and were left out.`);
+  }
+  out.classes = [...cm].map(([name, s]) => ({ name, streams: [...s] }));
+  return finish(out);
+}
+function fromDoc(raw) {
+  const out = { summary: clean(raw.summary) || "Read from the document.", sheets: [], students: [], staff: [], classes: [], warnings: [] };
+  for (const s of raw.students || []) { const n = clean(s.full_name); if (n) out.students.push({ full_name: title(n), admission_number: nn(s.admission_number), class: nn(s.class), stream: nn(s.stream), gender: gender(s.gender), date_of_birth: date(s.date_of_birth), guardians: (s.guardians || []).map((g) => guardian(g.name, g.phone, g.email, g.relationship)).filter(Boolean) }); }
+  for (const s of raw.staff || []) { const n = clean(s.full_name); if (n) out.staff.push({ full_name: title(n), email: email(s.email), phone: phone(s.phone), job_title: nn(s.job_title), department: nn(s.department) }); }
+  const cm = new Map();
+  for (const c of raw.classes || []) if (clean(c.name)) cm.set(clean(c.name), new Set((c.streams || []).map(clean).filter(Boolean)));
+  for (const s of out.students) if (s.class) { const set = cm.get(s.class) || new Set(); if (s.stream) set.add(s.stream); cm.set(s.class, set); }
+  out.classes = [...cm].map(([name, s]) => ({ name, streams: [...s] }));
+  if (raw.notes) out.warnings.push(clean(raw.notes));
+  return finish(out);
+}
+function finish(out) {
+  const seen = new Set(), before = out.students.length;
+  out.students = out.students.filter((s) => { if (!s.admission_number) return true; const k = s.admission_number.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  if (out.students.length < before) out.warnings.push(`${before - out.students.length} duplicate admission number(s) removed.`);
+  const nc = out.students.filter((s) => !s.class).length;
+  if (nc) out.warnings.push(`${nc} student${nc === 1 ? " has" : "s have"} no class.`);
+  return out;
+}
+const counts = (x) => ({ students: x.students.length, parents: new Set(x.students.flatMap((s) => s.guardians.map(gKey))).size, staff: x.staff.length, classes: x.classes.length });
+
+/* ---------- asking Claude ---------- */
+const SYSTEM = "You help OASIS, a school management system in Uganda, load a school's records from files the school uploaded. Ugandan schools use classes like Baby/Middle/Top class, P1-P7, S1-S6 and streams like Blue, East or A. Phone numbers look like 0772 123456 or +256 772 123456. Be accurate: never invent people or values - leave a field empty if it isn't in the file. Reply with JSON only, no prose and no code fences.";
+const STUDENT_FIELDS = "full_name, first_name, middle_name, last_name, admission_number, class, stream, gender, date_of_birth, g1_name, g1_phone, g1_email, g1_relationship, g2_name, g2_phone, g2_email, g2_relationship";
+
+function parseJson(text) {
+  const t = String(text || "").replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
+  try { return JSON.parse(t); } catch { const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1)); throw new Error("Claude's answer wasn't valid data - try again."); }
+}
+async function ask(prompt, opts = {}) {
+  if (!sampleFn) throw new Error("Claude isn't available in this view. Open the page in the Claude app (or install it as an app) and try again.");
+  const res = await sampleFn(SYSTEM + "\n\n" + prompt, { modelTier: "default", ...opts });
+  if (res.truncated) throw new Error("The file is too long for one reading - split it (for example one class per file).");
+  return parseJson(res.text);
+}
+
+async function readSheetFile(file) {
+  status("Opening the spreadsheet…", true);
+  const buf = await file.arrayBuffer();
+  const wb = /\.(csv|tsv|txt)$/i.test(file.name) ? XLSX.read(new TextDecoder().decode(buf), { type: "string" }) : XLSX.read(buf, { type: "array", cellDates: true });
+  return readWorkbook(wb, file.name);
+}
+async function readWorkbook(wb, name) {
+  const sheets = wb.SheetNames.slice(0, 30).map((n) => ({ name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: "", dateNF: "yyyy-mm-dd" }).map((r) => r.map((c) => String(c ?? "").trim())) })).filter((s) => s.rows.some((r) => r.some((c) => c)));
+  if (!sheets.length) throw new Error("The spreadsheet is empty.");
+  const total = sheets.reduce((a, s) => a + s.rows.length, 0);
+  status(`Claude is reading ${sheets.length} sheet${sheets.length === 1 ? "" : "s"} (${total} rows)…`, true);
+  const preview = sheets.map((s) => `### Sheet "${s.name}" (${s.rows.length} rows)\n` + s.rows.slice(0, 25).map((r, i) => `${i}: ${r.map((c) => c.slice(0, 50)).join(" | ")}`).join("\n")).join("\n\n");
+  const plan = await ask(`File: ${name}
+Here are the first rows of every sheet (row index: cells separated by |). Decide what each sheet holds and which column (0-based) holds each field. If one sheet per class has no class column, put the class and stream from the sheet name or title rows in class_for_all_rows / stream_for_all_rows.
+
+Reply with JSON: {"summary": "one or two plain sentences for the school: what this file contains and what will be imported", "sheets": [{"sheet_name": "...", "kind": "students|staff|parents|classes|other", "header_row": 0-based heading row index or -1, "columns": {"field": column_index}, "class_for_all_rows": string|null, "stream_for_all_rows": string|null, "notes": string|null}]}
+kind: students = one row per learner (may include parent columns, g1 = first parent/guardian, g2 = second, e.g. mother); parents = a separate parent list linked by admission number or student name; other = fees, marks, notes (skipped).
+Fields - students: ${STUDENT_FIELDS}. staff: full_name, first_name, last_name, email, phone, job_title, department. parents: admission_number, student_name, g_name, g_phone, g_email, g_relationship. classes: class, stream. Only include fields that exist.
+
+${preview}`);
+  return applyPlans(sheets, plan.sheets || [], clean(plan.summary));
+}
+
+const DOC_SHAPE = `Reply with JSON: {"summary": "one or two plain sentences: what this document contains", "students": [{"full_name": "", "admission_number": "", "class": "", "stream": "", "gender": "male|female|", "date_of_birth": "YYYY-MM-DD", "guardians": [{"name": "", "phone": "", "email": "", "relationship": ""}]}], "staff": [{"full_name": "", "email": "", "phone": "", "job_title": "", "department": ""}], "classes": [{"name": "", "streams": [""]}], "notes": "anything unclear the reviewer should check"}`;
+const DOC_ASK = "List every student (with their parents/guardians), staff member and class. Skip anything that isn't a person or class (fees, marks, letters).";
+
+function merge(parts) {
+  const raw = { summary: parts[0]?.summary, students: [], staff: [], classes: [], notes: parts.map((p) => p.notes).filter(Boolean).join(" ") };
+  for (const p of parts) { raw.students.push(...(p.students || [])); raw.staff.push(...(p.staff || [])); raw.classes.push(...(p.classes || [])); }
+  return raw;
+}
+
+let pdfReady = null;
+function loadPdf() {
+  return (pdfReady ??= new Promise((res, rej) => {
+    const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+    const w = document.createElement("script"); w.src = base + "pdf.worker.min.js";
+    w.onload = () => { const s = document.createElement("script"); s.src = base + "pdf.min.js"; s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js"; res(window.pdfjsLib); }; s.onerror = rej; document.head.appendChild(s); };
+    w.onerror = rej; document.head.appendChild(w);
+  }));
+}
+async function readPdf(file) {
+  status("Opening the PDF…", true);
+  const lib = await loadPdf();
+  const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  const pages = [];
+  for (let i = 1; i <= Math.min(pdf.numPages, 60); i++) {
+    const tc = await (await pdf.getPage(i)).getTextContent();
+    let line = [], lastY = null; const lines = [];
+    for (const it of tc.items) { const y = Math.round(it.transform[5]); if (lastY !== null && Math.abs(y - lastY) > 3) { lines.push(line.join(" ")); line = []; } line.push(it.str); lastY = y; }
+    lines.push(line.join(" "));
+    pages.push(lines.join("\n"));
+  }
+  const text = pages.join("\n\n").trim();
+  if (text.replace(/\s/g, "").length > 200) {
+    const chunks = []; let cur = "";
+    for (const p of pages) { if ((cur + p).length > 14000 && cur) { chunks.push(cur); cur = ""; } cur += p + "\n\n"; }
+    if (cur.trim()) chunks.push(cur);
+    const parts = [];
+    for (let i = 0; i < chunks.length; i++) {
+      status(`Claude is reading the PDF${chunks.length > 1 ? ` (part ${i + 1} of ${chunks.length})` : ""}…`, true);
+      parts.push(await ask(`File: ${file.name}${chunks.length > 1 ? ` (part ${i + 1} of ${chunks.length})` : ""}\n${DOC_ASK}\n${DOC_SHAPE}\n\nText of the document:\n${chunks[i]}`));
+    }
+    return fromDoc(merge(parts));
+  }
+  // Scanned PDF: read the pages as pictures.
+  if (!imagesOk) throw new Error("This PDF is a scan (pictures of pages) and reading pictures isn't available here. Export it as text or Excel, or try a photo.");
+  const blobs = [];
+  for (let i = 1; i <= Math.min(pdf.numPages, 8); i++) {
+    status(`Preparing page ${i} of ${Math.min(pdf.numPages, 8)}…`, true);
+    const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1.6 }), c = document.createElement("canvas");
+    c.width = vp.width; c.height = vp.height; await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    blobs.push(await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85)));
+  }
+  status("Claude is reading the scanned pages…", true);
+  const raw = await ask(`File: ${file.name} (scanned pages attached as images)\n${DOC_ASK}\n${DOC_SHAPE}`, { images: blobs, modelTier: "complex" });
+  if (pdf.numPages > 8) raw.notes = (raw.notes ? raw.notes + " " : "") + `Only the first 8 of ${pdf.numPages} pages were read.`;
+  return fromDoc(raw);
+}
+async function readImage(file) {
+  if (!imagesOk) throw new Error("Reading photos isn't available in this view.");
+  status("Claude is reading the photo…", true);
+  return fromDoc(await ask(`File: ${file.name} (photo attached)\n${DOC_ASK}\n${DOC_SHAPE}`, { images: [file], modelTier: "complex" }));
+}
+
+/* ---------- UI ---------- */
+function status(text, busy, err) {
+  const el = $("status"); el.hidden = !text; el.className = "status" + (err ? " err" : "");
+  el.innerHTML = (busy ? '<div class="spin" aria-hidden="true"></div>' : "") + "<span></span>"; el.lastChild.textContent = text || "";
+}
+async function handle(file) {
+  if (!file) return;
+  $("out").hidden = true; $("csvBox").hidden = true;
+  try {
+    const n = file.name.toLowerCase();
+    data = /\.(xlsx|xls|xlsm|ods|csv|tsv|txt)$/.test(n) ? await readSheetFile(file) : n.endsWith(".pdf") ? await readPdf(file) : /\.(png|jpe?g|webp)$/.test(n) ? await readImage(file) : null;
+    if (!data) throw new Error("This type of file can't be read - use Excel, CSV, PDF or a photo.");
+    data.file = file.name; tab = "students"; status(""); render();
+  } catch (e) {
+    const m = e?.code === "not_granted" ? "Claude wasn't allowed to read the file. Allow it when asked and try again." : e?.code === "rate_limited" ? "Claude is busy - wait a minute and try again." : e?.message || "Couldn't read this file.";
+    status(m, false, true);
+  }
+}
+function render() {
+  const c = counts(data);
+  $("out").hidden = false; $("how").hidden = true;
+  $("sum").textContent = data.summary || `Read ${data.file}.`;
+  $("stats").innerHTML = [["students", "Students"], ["parents", "Parents"], ["staff", "Staff"], ["classes", "Classes"]].map(([k, l]) => `<div class="stat"><b>${c[k]}</b><span>${l}</span></div>`).join("");
+  $("sheets").textContent = data.sheets.length ? "Sheets: " + data.sheets.map((s) => `${s.name} → ${s.kind}${s.used ? ` (${s.used})` : ""}`).join(" · ") : "";
+  $("warn").innerHTML = data.warnings.map((w) => `<li>• ${esc(w)}</li>`).join("");
+  $("tabs").innerHTML = [["students", "Students"], ["staff", "Staff"], ["classes", "Classes"]].map(([k, l]) => `<button role="tab" class="sec" data-t="${k}" aria-selected="${tab === k}">${l} (${c[k === "students" ? "students" : k]})</button>`).join("");
+  const T = $("tbl");
+  if (tab === "students") {
+    T.innerHTML = `<thead><tr><th>Student</th><th>Class</th><th>Parents / guardians</th><th></th></tr></thead><tbody>${data.students.map((s, i) => `<tr><td>${esc(s.full_name)}<small>${esc([s.admission_number, s.gender, s.date_of_birth].filter(Boolean).join(" · "))}</small></td><td>${esc([s.class, s.stream].filter(Boolean).join(" ") || "—")}</td><td>${s.guardians.map((g) => `${esc(g.name)}${g.relationship ? ` (${esc(g.relationship)})` : ""}<small>${esc([g.phone, g.email].filter(Boolean).join(" · "))}</small>`).join("") || "—"}</td><td><button class="x" data-del="students:${i}" aria-label="Remove ${esc(s.full_name)}">Remove</button></td></tr>`).join("") || '<tr><td colspan="4">No students found.</td></tr>'}</tbody>`;
+  } else if (tab === "staff") {
+    T.innerHTML = `<thead><tr><th>Name</th><th>Role</th><th>Contact</th><th></th></tr></thead><tbody>${data.staff.map((s, i) => `<tr><td>${esc(s.full_name)}</td><td>${esc([s.job_title, s.department].filter(Boolean).join(" · ") || "—")}</td><td>${esc([s.phone, s.email].filter(Boolean).join(" · ") || "—")}</td><td><button class="x" data-del="staff:${i}">Remove</button></td></tr>`).join("") || '<tr><td colspan="4">No staff found.</td></tr>'}</tbody>`;
+  } else {
+    T.innerHTML = `<thead><tr><th>Class</th><th>Streams</th><th>Students</th></tr></thead><tbody>${data.classes.map((k) => `<tr><td>${esc(k.name)}</td><td>${esc(k.streams.join(", ") || "—")}</td><td>${data.students.filter((s) => s.class === k.name).length}</td></tr>`).join("") || '<tr><td colspan="3">No classes found.</td></tr>'}</tbody>`;
+  }
+  $("saveStaff").hidden = !data.staff.length;
+}
+const q = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+function studentsCsv() {
+  const head = ["Student name", "Admission no", "Class", "Stream", "Gender", "Date of birth", "Parent name", "Parent phone", "Parent email", "Relationship", "Second parent name", "Second parent phone", "Second parent email", "Second parent relationship"];
+  const rows = data.students.map((s) => { const [a, b] = s.guardians; const dob = s.date_of_birth ? s.date_of_birth.split("-").reverse().join("/") : "";
+    return [s.full_name, s.admission_number, s.class, s.stream, s.gender === "male" ? "M" : s.gender === "female" ? "F" : "", dob, a?.name, a?.phone, a?.email, a?.relationship, b?.name, b?.phone, b?.email, b?.relationship]; });
+  return [head, ...rows].map((r) => r.map(q).join(",")).join("\n");
+}
+const staffCsv = () => [["Name", "Job title", "Department", "Email", "Phone"], ...data.staff.map((s) => [s.full_name, s.job_title, s.department, s.email, s.phone])].map((r) => r.map(q).join(",")).join("\n");
+const base = () => (data.file || "school").replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "-");
+async function saveCsv(text, name) {
+  const dl = await claude.use("downloads").catch(() => null);
+  if (dl) { try { await dl.save({ filename: name, data: new Blob([text], { type: "text/csv" }) }); $("saveNote").textContent = `Saved ${name}. In OASIS: School Setup → Import students & parents → Upload CSV.`; return; } catch (e) { if (e?.code === "cancelled" || e?.code === "declined") return; } }
+  $("csvBox").hidden = false; $("csvBox").value = text; $("saveNote").textContent = "Saving isn't available here - copy the text below into the OASIS Import page.";
+}
+
+$("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b) { tab = b.dataset.t; render(); } });
+$("tbl").addEventListener("click", (e) => { const b = e.target.closest("[data-del]"); if (!b) return; const [k, i] = b.dataset.del.split(":"); data[k].splice(+i, 1); render(); });
+$("save").onclick = () => saveCsv(studentsCsv(), `${base()}-students-oasis.csv`);
+$("saveStaff").onclick = () => saveCsv(staffCsv(), `${base()}-staff-oasis.csv`);
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText(studentsCsv()); $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy students CSV"), 1500); } catch { $("csvBox").hidden = false; $("csvBox").value = studentsCsv(); } };
+$("file").onchange = (e) => { handle(e.target.files[0]); e.target.value = ""; };
+const drop = $("drop");
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("on"); }));
+["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("on"); }));
+drop.addEventListener("drop", (e) => handle(e.dataTransfer.files[0]));
+
+// A deliberately messy sample: one sheet per class, a title row, shouty names,
+// siblings sharing a father, a separate parents sheet, staff and a fees sheet.
+$("sampleBtn").onclick = (e) => {
+  e.preventDefault(); e.stopPropagation();
+  const wb = XLSX.utils.book_new();
+  const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
+  add("P3 Blue", [["SUNRISE HILL PRIMARY - PRIMARY THREE BLUE 2026"], ["No", "NAME", "ADM NO", "SEX", "D.O.B", "FATHER", "FATHER TEL", "MOTHER", "MOTHER TEL"],
+    ["1", "NAKATO AMINA", "SH/001", "F", "14/03/2018", "John Ssali", "0772 123456", "Grace Ssali", "0701 654321"],
+    ["2", "OKELLO DANIEL", "SH/002", "M", "02/07/2018", "Peter Okello", "0782 111222", "", ""],
+    ["3", "ATIM PATIENCE", "SH/003", "F", "21/09/2017", "", "", "Rose Akello", "0756 333444"], ["", "TOTAL", "3"]]);
+  add("P5 Red", [["P5 RED"], ["No", "NAME", "ADM NO", "SEX", "D.O.B", "FATHER", "FATHER TEL", "MOTHER", "MOTHER TEL"],
+    ["1", "SSALI BRIAN", "SH/014", "M", "11/01/2016", "John Ssali", "+256 772 123456", "Grace Ssali", "0701654321"],
+    ["2", "NAMUGGA JOAN", "SH/015", "F", "30/05/2016", "Moses Kato", "0703 222333", "", ""]]);
+  add("Other contacts", [["Adm No", "Guardian", "Phone", "Relationship"], ["SH/002", "Sarah Okello", "0772 999888", "Aunt"]]);
+  add("Staff", [["Name", "Role", "Email", "Phone"], ["MUGISHA PAUL", "Class teacher P3", "paul.mugisha@sunrisehill.example", "0700 111222"], ["NAMBI RUTH", "Head teacher", "ruth@sunrisehill.example", "0700 333444"]]);
+  add("Fees", [["Adm No", "Term 1 balance"], ["SH/001", "250000"], ["SH/014", "0"]]);
+  status("Using a made-up sample school file (Sunrise Hill Primary).", false);
+  $("out").hidden = true;
+  readWorkbook(wb, "sample-sunrise-hill.xlsx").then((d) => { data = d; data.file = "sample-sunrise-hill.xlsx"; tab = "students"; status(""); render(); }).catch((err) => status(err?.message || "Couldn't read the sample.", false, true));
+};
+
+/* ---------- Claude + desktop ---------- */
+claude.use("sample").then(async (s) => {
+  sampleFn = s;
+  if (!s) { status("Claude isn't available in this view. Open this page in the Claude desktop app, or install it as an app.", false, true); return; }
+  try { imagesOk = !!(await s.limits?.())?.images; } catch { imagesOk = false; }
+});
+function drawIcon() {
+  const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+  const grd = g.createLinearGradient(0, 0, 256, 256); grd.addColorStop(0, "#a6a9f7"); grd.addColorStop(1, "#5457c4");
+  g.fillStyle = grd; g.beginPath(); g.roundRect(0, 0, 256, 256, 56); g.fill();
+  g.fillStyle = "#fff"; g.fillRect(64, 70, 128, 120); g.fillStyle = "#5457c4"; for (let i = 0; i < 4; i++) g.fillRect(80, 92 + i * 24, 96 - (i % 2) * 30, 10);
+  g.fillStyle = "#fff"; g.beginPath(); const sx = 190, sy = 64, r = 30; g.moveTo(sx, sy - r); g.lineTo(sx + 9, sy - 9); g.lineTo(sx + r, sy); g.lineTo(sx + 9, sy + 9); g.lineTo(sx, sy + r); g.lineTo(sx - 9, sy + 9); g.lineTo(sx - r, sy); g.lineTo(sx - 9, sy - 9); g.closePath(); g.fill();
+  return c.toDataURL("image/png");
+}
+claude.use("desktop").then(async (d) => {
+  if (d?.app?.dock) { d.app.dock.setIcon(drawIcon()).catch(() => {}); return; }
+  const st = await d?.install?.state?.().catch(() => "unavailable");
+  const btn = $("install");
+  if (st === "available" || (st === "installed" && d.install.open)) {
+    btn.hidden = false; btn.textContent = st === "installed" ? "Open app" : "Install as app";
+    btn.onclick = () => (st === "installed" ? d.install.open() : d.install.request()).then((r) => { if (r === "installed") btn.hidden = true; }).catch(() => {});
+  }
+});
+}
+</script>
+</body>
+</html>
