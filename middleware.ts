@@ -36,6 +36,6 @@ export const config = {
      * cheap to run, and updateSession() needs to see every navigation to
      * keep the refresh token alive.
      */
-    "/((?!_next/static|_next/image|favicon.ico|images/|fonts/|wp-content/).*)",
+    "/((?!_next/static|_next/image|favicon.ico|favicon-48.png|images/|fonts/|wp-content/|sw.js|manifest.webmanifest|offline.html|icon-|apple-touch-icon).*)",
   ],
 };
