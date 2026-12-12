@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OASIS</title>
+<meta name="claude:search" content="A school management app for Ugandan schools with a built-in AI assistant. Pick an account (head teacher, teacher, bursar, parent, student or developer) and manage students, registers, fees, staff, classes, timetables, messages and events, or import a school's Excel, PDF or photo records with AI. White sidebar, lavender background and rounded white cards. Also called a school MIS or student information system.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": []}</script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.8"></script>
+<style type="text/tailwindcss">
+@theme {
+  --color-oasis-50: #f4f4fe; --color-oasis-100: #ecebfd; --color-oasis-200: #dbd9fb; --color-oasis-300: #bfbdf8; --color-oasis-400: #a6a9f7;
+  --color-oasis-500: #9498ef; --color-oasis-600: #7376e8; --color-oasis-700: #5f61c9; --color-oasis-800: #4c4ea3; --color-oasis-900: #3f4180;
+  --font-sans: "Grenette Pro", ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 18px;
+  --shadow-card: 0 1px 2px rgba(16,14,40,.04), 0 8px 24px -8px rgba(16,14,40,.08);
+  --shadow-card-hover: 0 4px 10px rgba(16,14,40,.06), 0 16px 36px -10px rgba(16,14,40,.14);
+  --shadow-popover: 0 12px 40px -8px rgba(16,14,40,.22);
+}
+</style>
+<style>
+@font-face{font-family:"Grenette Pro";src:url("fonts/grenette-regular-pro.ttf") format("truetype");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Grenette Pro";src:url("fonts/grenette-italic-pro.ttf") format("truetype");font-weight:100 900;font-style:italic;font-display:swap}
+:root{color-scheme:light}
+html{-webkit-font-smoothing:antialiased}
+body{margin:0;background:#f6f6fb;color:#16151f;font-family:"Grenette Pro",ui-sans-serif,system-ui,sans-serif;overflow-x:clip}
+body,input,select,textarea,button{font-family:"Grenette Pro",ui-sans-serif,system-ui,sans-serif}
+::selection{background:#dbd9fb}
+.shell{background-image:radial-gradient(circle at 8% 0%,rgba(166,169,247,.28),transparent 38%),radial-gradient(circle at 95% 30%,rgba(201,184,255,.22),transparent 36%),linear-gradient(160deg,#f5f4ff,#fbfaff 50%,#f1f2ff);background-attachment:fixed}
+.fade{animation:fu 420ms cubic-bezier(.16,1,.3,1) both}@keyframes fu{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.fade{animation:none}}
+.thin{scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.15) transparent}
+svg.lucide{flex-shrink:0}
+[hidden]{display:none!important}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0!important;padding:3px 0!important;padding-inline-start:7em!important}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:#94a3b8;font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div id="root"><div class="flex min-h-screen items-center justify-center"><img src="images/logo.png" alt="OASIS" style="width:140px"></div></div>
+<div id="modal"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script>
+{
+/* ============ basics ============ */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const id = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => ymd(new Date());
+const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
+const money = (n) => "UGX " + Math.round(Number(n) || 0).toLocaleString("en-UG");
+const nice = (s) => (s ? new Date(s + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+const COLS = ["school", "classes", "students", "staff", "attendance", "invoices", "messages", "events", "timetable"];
+const D = Object.fromEntries(COLS.map((c) => [c, []]));
+let db = null, dbReady = false, sample = null, imagesOk = false, loaded = new Set(), me = null, view = "home", chat = [], aiBusy = false, importResult = null, importBusy = "", menuOpen = false, profileOpen = false, aiPanel = false;
+const ui = { q: "", cls: "", att: { cls: "", date: today(), marks: {} }, fee: "all", tt: "" };
+
+/* ============ website building blocks (components/portal/*) ============ */
+const ic = (n, c = "h-[18px] w-[18px]") => `<i data-lucide="${n}" class="${c}"></i>`;
+const card = (inner, cls = "") => `<div class="rounded-[18px] border border-slate-200/70 bg-white p-5 shadow-card transition-shadow duration-200 hover:shadow-card-hover ${cls}">${inner}</div>`;
+const cardHead = (t, sub = "", action = "") => `<div class="mb-4 flex items-start justify-between gap-3"><div><h3 class="text-[15px] font-semibold text-slate-900">${esc(t)}</h3>${sub ? `<p class="mt-0.5 text-xs text-slate-500">${esc(sub)}</p>` : ""}</div>${action}</div>`;
+const ACC = { oasis: "bg-oasis-50 text-oasis-600", emerald: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", sky: "bg-sky-50 text-sky-600", rose: "bg-rose-50 text-rose-600" };
+const stat = (label, value, icon, accent = "oasis", note = "") => `<div class="fade rounded-[18px] border border-slate-200/70 bg-white p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card-hover"><span class="flex h-10 w-10 items-center justify-center rounded-xl ${ACC[accent]}">${ic(icon, "h-5 w-5")}</span><p class="mt-4 text-2xl font-bold tracking-tight text-slate-900">${esc(value)}</p><p class="mt-1 text-sm text-slate-500">${esc(label)}</p>${note ? `<p class="mt-2 text-[11px] text-slate-400">${esc(note)}</p>` : ""}</div>`;
+const BTN = { primary: "bg-oasis-500 text-white hover:bg-oasis-600 shadow-sm hover:shadow-md", secondary: "bg-white text-slate-700 border border-slate-200 hover:border-slate-300 hover:bg-slate-50", ghost: "bg-transparent text-slate-600 hover:bg-slate-100", danger: "bg-rose-50 text-rose-600 hover:bg-rose-100" };
+const SZ = { sm: "h-8 px-3 text-xs gap-1.5", md: "h-10 px-4 text-sm gap-2", lg: "h-12 px-6 text-[15px] gap-2" };
+const btn = (label, attrs = "", v = "primary", s = "md", icon = "") => `<button ${attrs} class="inline-flex items-center justify-center rounded-xl font-semibold transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-oasis-200 ${BTN[v]} ${SZ[s]}">${icon ? ic(icon, "h-4 w-4") : ""}<span>${esc(label)}</span></button>`;
+const TONE = { neutral: "bg-slate-100 text-slate-600", success: "bg-emerald-50 text-emerald-600", warning: "bg-amber-50 text-amber-700", danger: "bg-rose-50 text-rose-600", info: "bg-oasis-50 text-oasis-600" };
+const badge = (t, tone = "neutral") => `<span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${TONE[tone]}">${esc(t)}</span>`;
+const status = (s) => badge(String(s || "").replace(/^./, (c) => c.toUpperCase()), { paid: "success", present: "success", active: "success", late: "warning", partial: "warning", unpaid: "danger", absent: "danger", excused: "info" }[s] || "neutral");
+const PAL = ["bg-oasis-100 text-oasis-700", "bg-emerald-100 text-emerald-700", "bg-amber-100 text-amber-700", "bg-sky-100 text-sky-700", "bg-rose-100 text-rose-700"];
+const avatar = (name, size = 36) => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const ini = String(name).split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase(); return `<span class="inline-flex flex-shrink-0 items-center justify-center rounded-full font-semibold ${PAL[h % PAL.length]}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px">${esc(ini)}</span>`; };
+const pageHeader = (title, desc = "", crumbs = [], action = "") => `<div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div>${crumbs.length ? `<nav class="mb-2 flex items-center gap-1.5 text-xs text-slate-400">${crumbs.map((c, i) => `${i ? ic("chevron-right", "h-3 w-3") : ""}${c[1] ? `<a href="#${c[1]}" data-go="${c[1]}" class="transition hover:text-slate-600">${esc(c[0])}</a>` : `<span class="text-slate-600">${esc(c[0])}</span>`}`).join("")}</nav>` : ""}<h1 class="text-2xl font-bold tracking-tight text-slate-900">${esc(title)}</h1>${desc ? `<p class="mt-1 text-sm text-slate-500">${esc(desc)}</p>` : ""}</div><div class="flex flex-wrap gap-2">${action}</div></div>`;
+const input = "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition focus:border-oasis-400 focus:ring-4 focus:ring-oasis-100";
+const empty = (icon, t, d = "") => `<div class="flex flex-col items-center px-6 py-12 text-center"><span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-oasis-50 text-oasis-500">${ic(icon, "h-6 w-6")}</span><p class="mt-3 text-sm font-semibold text-slate-700">${esc(t)}</p>${d ? `<p class="mt-1 max-w-xs text-xs text-slate-400">${esc(d)}</p>` : ""}</div>`;
+const th = (cols) => `<thead><tr class="border-b border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">${cols.map((c) => `<th class="px-5 py-3">${esc(c)}</th>`).join("")}</tr></thead>`;
+const td = "px-5 py-3.5 align-top";
+
+/* ============ data ============ */
+claude.use("db").then((d) => {
+  db = d; dbReady = true;
+  if (!d) { render(); return; }
+  const timer = setTimeout(() => { if (loaded.size < COLS.length) { loaded = new Set(COLS); render(); } }, 10000);
+  for (const c of COLS) d.collection(c).onSnapshot((snap) => {
+    D[c] = snap.docs.map((x) => ({ id: x.id, ...x.data() }));
+    if (!snap.metadata.fromCache) loaded.add(c);
+    if (loaded.size === COLS.length) clearTimeout(timer);
+    render();
+  }, () => { loaded.add(c); render(); });
+});
+claude.use("sample").then(async (s) => { sample = s; try { imagesOk = !!(await s?.limits?.())?.images; } catch {} render(); });
+const save = (col, docId, data) => db.doc(`${col}/${docId}`).set(data);
+const patch = (col, docId, data) => db.doc(`${col}/${docId}`).update(data);
+const del = (col, docId) => db.doc(`${col}/${docId}`).delete();
+async function many(ops) { for (let i = 0; i < ops.length; i += 8) await Promise.all(ops.slice(i, i + 8).map((f) => f())); }
+
+const school = () => D.school.find((s) => s.id === "info") || { name: "OASIS Demo School", district: "Kampala" };
+const cls = (cid) => D.classes.find((c) => c.id === cid);
+const clsName = (cid) => { const c = cls(cid); return c ? [c.name, c.stream].filter(Boolean).join(" ") : "—"; };
+const staffName = (sid) => D.staff.find((s) => s.id === sid)?.name || "—";
+const normPhone = (p) => (p ? String(p).replace(/\D/g, "").slice(-9) : "");
+const gKey = (g) => normPhone(g.phone) ? "p:" + normPhone(g.phone) : g.email ? "e:" + String(g.email).toLowerCase() : "n:" + String(g.name || "").toLowerCase();
+
+/* ============ accounts & what each can see ============ */
+const ROLE_LABEL = { school_admin: "School Admin", bursar: "Bursar", teacher: "Teacher", parent: "Parent", student: "Student", super_admin: "Super Admin" };
+function accounts() {
+  const head = D.staff.find((s) => /head/i.test(s.title || "")), bursar = D.staff.find((s) => /bursar/i.test(s.title || ""));
+  const list = [
+    { key: "admin", role: "school_admin", name: head?.name || "Head Teacher", sub: "Head teacher · school admin" },
+    { key: "bursar", role: "bursar", name: bursar?.name || "Bursar", sub: "Bursar · fees and invoices" },
+  ];
+  for (const c of D.classes.filter((c) => c.teacher_id).slice(0, 3)) {
+    const t = D.staff.find((s) => s.id === c.teacher_id);
+    if (t && !list.some((a) => a.staffId === t.id)) list.push({ key: "t:" + t.id, role: "teacher", staffId: t.id, name: t.name, sub: `Teacher · ${D.classes.filter((k) => k.teacher_id === t.id).map((k) => clsName(k.id)).join(", ")}` });
+  }
+  const fam = new Map();
+  for (const s of D.students) for (const g of s.guardians || []) { const k = gKey(g); const f = fam.get(k) || { g, kids: [] }; f.kids.push(s); fam.set(k, f); }
+  for (const [k, f] of [...fam].sort((a, b) => b[1].kids.length - a[1].kids.length).slice(0, 2)) list.push({ key: "p:" + k, role: "parent", gk: k, name: f.g.name, sub: `Parent · ${f.kids.map((s) => s.name.split(" ")[0]).join(" & ")}` });
+  for (const s of D.students.slice(0, 2)) list.push({ key: "s:" + s.id, role: "student", studentId: s.id, name: s.name, sub: `Student · ${clsName(s.class_id)}` });
+  list.push({ key: "dev", role: "super_admin", name: "OASIS Developer", sub: "Platform console" });
+  return list;
+}
+const isStaffRole = () => ["school_admin", "bursar", "teacher", "super_admin"].includes(me?.role);
+const canEdit = () => me?.role === "school_admin" || me?.role === "super_admin";
+const myClassIds = () => (me?.role === "teacher" ? D.classes.filter((c) => c.teacher_id === me.staffId).map((c) => c.id) : D.classes.map((c) => c.id));
+function students() {
+  if (!me) return [];
+  if (me.role === "teacher") { const ids = myClassIds(); return D.students.filter((s) => ids.includes(s.class_id)); }
+  if (me.role === "parent") return D.students.filter((s) => (s.guardians || []).some((g) => gKey(g) === me.gk));
+  if (me.role === "student") return D.students.filter((s) => s.id === me.studentId);
+  return D.students;
+}
+function attStats(sid, from = daysAgo(30)) {
+  const c = { present: 0, late: 0, absent: 0, excused: 0 };
+  for (const a of D.attendance) if (a.date >= from && a.marks?.[sid]) c[a.marks[sid]] = (c[a.marks[sid]] || 0) + 1;
+  const total = c.present + c.late + c.absent + c.excused;
+  return { ...c, total, rate: total ? Math.round(((c.present + c.late) / total) * 100) : null };
+}
+function feeStats(sid) {
+  const inv = D.invoices.filter((i) => i.student_id === sid);
+  const billed = inv.reduce((a, i) => a + Number(i.amount || 0), 0), paid = inv.filter((i) => i.status === "paid").reduce((a, i) => a + Number(i.amount || 0), 0);
+  return { billed, paid, outstanding: billed - paid, invoices: inv };
+}
+const lastDay = () => [...new Set(D.attendance.map((a) => a.date))].sort().pop() || today();
+function dayAttendance(date) {
+  const out = []; let marked = 0, present = 0;
+  for (const cid of myClassIds()) {
+    const doc = D.attendance.find((a) => a.date === date && a.class_id === cid);
+    const n = D.students.filter((s) => s.class_id === cid).length;
+    const m = doc ? Object.values(doc.marks || {}) : [];
+    marked += m.length; const p = m.filter((x) => x === "present" || x === "late").length; present += p;
+    out.push({ cid, n, done: !!doc, present: p });
+  }
+  return { byClass: out, rate: marked ? Math.round((present / marked) * 100) : null, marked };
+}
+
+/* ============ navigation ============ */
+function nav() {
+  const r = me.role;
+  return [
+    ["home", r === "parent" ? "My Children" : r === "student" ? "My School Day" : "Dashboard", "layout-dashboard"],
+    ["ai", "OASIS AI", "sparkles"],
+    ...(r === "super_admin" ? [["platform", "Platform", "shield-check"]] : []),
+    ...(isStaffRole() ? [["students", r === "teacher" ? "My Students" : "Student Management", "graduation-cap"]] : []),
+    ...(["school_admin", "teacher", "super_admin"].includes(r) ? [["attendance", "Attendance", "clipboard-check"]] : []),
+    ...(r !== "teacher" ? [["fees", r === "parent" || r === "student" ? "Fees" : "Finance & Fees", "credit-card"]] : []),
+    ...(canEdit() ? [["staff", "Staff Management", "briefcase"], ["classes", "School Setup", "settings-2"]] : []),
+    ["timetable", "Timetable", "calendar-clock"], ["messages", "Communication", "megaphone"], ["events", "Calendar", "calendar"],
+    ...(canEdit() ? [["import", "Import with AI", "upload-cloud"]] : []),
+  ];
+}
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && me && nav().some(([k]) => k === h) && h !== view) { view = h; menuOpen = false; render(); } });
+function go(v) { view = v; menuOpen = false; profileOpen = false; if (location.hash.slice(1) !== v) location.hash = v; render(); scrollTo(0, 0); }
+
+/* ============ render ============ */
+function icons() { try { window.lucide?.createIcons(); } catch {} }
+function render() {
+  if (!dbReady) return;
+  const root = $("#root");
+  if (!db) { root.innerHTML = loginShell(`<h1 class="text-2xl font-bold tracking-tight text-slate-900">Sign in to Claude</h1><p class="mt-2 text-sm text-slate-500">OASIS keeps this school's data in your Claude account. Open it while signed in to Claude.</p>`); return icons(); }
+  if (loaded.size < COLS.length) return;
+  if (!me) { try { const k = localStorage.getItem("oasis.me"); me = accounts().find((a) => a.key === k) || null; } catch {} }
+  if (!me) { renderLogin(); return icons(); }
+  if (!nav().some(([k]) => k === view)) view = "home";
+  const focus = document.activeElement?.id, pos = document.activeElement?.selectionStart;
+  const links = nav().map(([k, l, i], n) => { const on = k === view; return `<a href="#${k}" data-go="${k}" class="fade flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-all duration-150 ${on ? "bg-oasis-50 text-oasis-700" : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"}" style="animation-delay:${n * 25}ms">${ic(i, `h-[18px] w-[18px] ${on ? "scale-110" : ""}`)}<span class="truncate">${esc(l)}</span></a>`; }).join("");
+  const side = `<div class="flex h-full flex-col"><div class="flex items-center gap-2.5 px-4 py-5"><img src="images/logo.png" alt="OASIS" style="width:120px;height:36px;object-fit:contain;object-position:left center"><p class="truncate text-[11px] text-slate-400">${esc(school().name)}</p></div>
+    <nav class="thin flex-1 space-y-0.5 overflow-y-auto px-2.5 pb-4">${links}</nav>
+    <div class="space-y-1 border-t border-slate-100 p-2.5"><button data-act="logout" class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium text-slate-500 transition hover:bg-rose-50 hover:text-rose-600">${ic("log-out")}<span>Logout</span></button></div></div>`;
+  root.innerHTML = `<div class="shell flex min-h-screen">
+    <aside class="sticky top-0 hidden h-screen w-64 flex-shrink-0 border-r border-slate-200/70 bg-white lg:block">${side}</aside>
+    <div class="fixed inset-0 z-40 bg-slate-900/40 transition-opacity duration-300 lg:hidden ${menuOpen ? "opacity-100" : "pointer-events-none opacity-0"}" data-act="close-menu"></div>
+    <aside class="fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-2xl transition-transform duration-300 lg:hidden ${menuOpen ? "translate-x-0" : "-translate-x-full"}">${side}</aside>
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-md sm:px-6">
+        <button data-act="menu" class="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Open menu">${ic("menu", "h-5 w-5")}</button>
+        ${isStaffRole() ? `<div class="relative hidden max-w-sm flex-1 sm:block">${ic("search", "pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400")}<input id="gs" type="search" placeholder="Search students, staff..." value="${esc(ui.q)}" class="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none transition focus:border-oasis-400 focus:bg-white focus:ring-4 focus:ring-oasis-100"></div>` : ""}
+        <div class="relative ml-auto flex items-center gap-1.5">
+          <button data-act="profile" class="flex items-center gap-2 rounded-xl px-2 py-1.5 transition hover:bg-slate-100 ${profileOpen ? "bg-slate-100" : ""}">${avatar(me.name, 32)}<span class="hidden text-sm font-medium text-slate-700 sm:inline">${esc(me.name)}</span></button>
+          ${profileOpen ? `<div class="absolute right-0 top-12 w-60 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-popover"><div class="px-3 py-2"><p class="text-sm font-semibold text-slate-800">${esc(me.name)}</p><p class="text-xs text-slate-400">${esc(ROLE_LABEL[me.role])} · ${esc(school().name)}</p></div><div class="my-1 h-px bg-slate-100"></div><button data-act="logout" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-600 transition hover:bg-rose-50">${ic("log-out", "h-4 w-4")}<span>Switch account</span></button></div>` : ""}
+        </div>
+      </header>
+      <main class="fade flex-1 px-4 py-6 sm:px-6 lg:px-8">${VIEWS[view]()}</main>
+    </div>
+    ${view !== "ai" ? (aiPanel ? `<div class="fixed inset-x-3 bottom-3 top-20 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:inset-x-auto sm:right-5 sm:top-auto sm:h-[600px] sm:w-[400px]">${chatBox(true)}</div>` : `<button data-act="ai-open" class="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full bg-oasis-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-oasis-500/30 transition hover:bg-oasis-600">${ic("sparkles", "h-4 w-4")}<span>Ask OASIS AI</span></button>`) : ""}
+  </div>`;
+  icons();
+  document.querySelectorAll(".msgs").forEach((m) => (m.scrollTop = m.scrollHeight));
+  if (focus && ["gs", "q", "askt"].includes(focus) && document.getElementById(focus)) { const el = document.getElementById(focus); el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+}
+function loginShell(inner) {
+  return `<div class="flex min-h-screen items-center justify-center p-4 sm:p-8" style="background:linear-gradient(135deg,#f7f6ff,#fdfcfb 45%,#f3f1ff)">
+  <div class="grid w-full max-w-[1040px] overflow-hidden rounded-[28px] bg-white shadow-[0_30px_80px_-20px_rgba(76,78,163,.25)] lg:grid-cols-[0.9fr_1.1fr]">
+    <aside class="relative hidden flex-col justify-between overflow-hidden p-10 text-white lg:flex" style="background:linear-gradient(160deg,#7376e8,#9498ef 55%,#b9a7ff)">
+      <div class="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/10"></div><div class="absolute -bottom-20 -left-16 h-64 w-64 rounded-full bg-white/10"></div>
+      <img src="images/logo1.png" alt="OASIS" class="relative" style="width:110px;filter:brightness(0) invert(1)">
+      <div class="relative"><h2 class="text-[34px] font-bold leading-tight tracking-tight">One platform. Every school.</h2><p class="mt-3 text-[15px] leading-relaxed text-white/85">Sign in to manage admissions, attendance, fees, timetables and more - all in one place, built for schools across Uganda.</p>
+      <div class="mt-8 grid grid-cols-3 gap-4">${[["10+", "hours saved weekly"], ["95%", "faster fee collection"], ["24/7", "parent & teacher access"]].map(([a, b]) => `<div><p class="text-2xl font-bold">${a}</p><p class="text-xs text-white/80">${b}</p></div>`).join("")}</div></div>
+    </aside>
+    <div class="p-6 sm:p-10">${inner}</div>
+  </div></div>`;
+}
+function renderLogin() {
+  const noData = !D.students.length && !D.classes.length;
+  $("#root").innerHTML = loginShell(`<img src="images/logo.png" alt="OASIS" style="width:120px">
+  <h1 class="mt-6 text-[28px] font-bold tracking-tight text-slate-900">Welcome back</h1>
+  <p class="mt-1 text-sm text-slate-500">${esc(school().name)} · choose an account to sign in as. Each one sees only what it should.</p>
+  ${noData ? `<p class="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">This school has no data yet - sign in as the head teacher and use Import with AI.</p>` : ""}
+  <div class="mt-6 grid gap-2.5 sm:grid-cols-2">${accounts().map((a) => `<button data-login="${esc(a.key)}" class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-oasis-300 hover:bg-oasis-50/50 hover:shadow-card">${avatar(a.name, 40)}<span class="min-w-0"><span class="flex items-center gap-2 text-sm font-semibold text-slate-800"><span class="truncate">${esc(a.name)}</span>${badge(ROLE_LABEL[a.role], a.role === "super_admin" ? "info" : "neutral")}</span><span class="block truncate text-xs text-slate-500">${esc(a.sub)}</span></span></button>`).join("")}</div>
+  <p class="mt-6 text-xs text-slate-400">Demo sign-in: no passwords. This OASIS keeps its own copy of the school in Claude, separate from the OASIS website's database.</p>`);
+}
+
+const upcoming = () => D.events.filter((e) => e.date >= today()).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
+const crumbs = (label) => [["Dashboard", "home"], [label]];
+function eventsCard() { const ev = upcoming(); return card(cardHead("Upcoming events", "From the school calendar", btn("Calendar", `data-go="events"`, "ghost", "sm")) + (ev.length ? `<div class="space-y-3">${ev.map((e) => { const d = new Date(e.date + "T12:00:00"); return `<div class="flex items-center gap-3"><div class="flex h-11 w-11 flex-shrink-0 flex-col items-center justify-center rounded-xl bg-oasis-50 text-oasis-700"><span class="text-[10px] font-semibold uppercase">${d.toLocaleDateString("en-GB", { month: "short" })}</span><span class="text-sm font-bold leading-none">${d.getDate()}</span></div><div class="min-w-0"><p class="truncate text-sm font-medium text-slate-800">${esc(e.title)}</p><p class="text-xs capitalize text-slate-400">${esc(e.type || "event")}</p></div></div>`; }).join("")}</div>` : empty("calendar", "Nothing scheduled"))); }
+function messagesCard() { const m = [...D.messages].sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 3); return card(cardHead("Latest messages", "Announcements", btn("All messages", `data-go="messages"`, "ghost", "sm")) + (m.length ? `<div class="divide-y divide-slate-100">${m.map((x) => `<div class="py-3 first:pt-0 last:pb-0"><p class="text-sm font-semibold text-slate-800">${esc(x.subject)}</p><p class="mt-0.5 line-clamp-2 text-xs text-slate-500">${esc(x.body)}</p></div>`).join("")}</div>` : empty("megaphone", "No messages yet"))); }
+
+const VIEWS = {
+  home() {
+    if (me.role === "parent" || me.role === "student") {
+      const kids = students(), dow = new Date().getDay(), school_day = dow >= 1 && dow <= 5 ? dow : 1;
+      return pageHeader(me.role === "parent" ? `Hello, ${me.name.split(" ")[0]}` : `Hi ${me.name.split(" ")[0]}`, `${school().name} · ${nice(today())}`) +
+        `<div class="grid grid-cols-1 gap-5 lg:grid-cols-2">${kids.map((s) => { const a = attStats(s.id), f = feeStats(s.id); const tt = D.timetable.filter((t) => t.class_id === s.class_id && t.day === school_day).sort((x, y) => x.start.localeCompare(y.start));
+          return card(`<div class="flex items-center gap-3">${avatar(s.name, 44)}<div><h3 class="text-lg font-bold text-slate-900">${esc(s.name)}</h3><p class="text-xs text-slate-500">${esc(clsName(s.class_id))} · Adm ${esc(s.adm || "—")}</p></div></div>
+          <div class="mt-5 grid grid-cols-3 gap-3">${[[a.rate === null ? "—" : a.rate + "%", "Attendance (30 days)", "text-emerald-600"], [a.absent, "Days absent", "text-rose-600"], [money(f.outstanding), "Fees owed", "text-slate-900"]].map(([v, l, c]) => `<div class="rounded-xl bg-slate-50 p-3"><p class="text-lg font-bold ${c}">${esc(v)}</p><p class="text-[11px] text-slate-500">${esc(l)}</p></div>`).join("")}</div>
+          <p class="mt-5 text-xs font-semibold uppercase tracking-wide text-slate-400">${dow >= 1 && dow <= 5 ? "Today's lessons" : "Monday's lessons"}</p><div class="mt-2 space-y-1.5">${tt.map((t) => `<div class="flex items-center justify-between rounded-xl bg-oasis-50/60 px-3 py-2 text-sm"><span class="font-medium text-slate-800">${esc(t.subject)}</span><span class="text-xs text-slate-500">${esc(t.start)}–${esc(t.end)} · ${esc(t.room || "")}</span></div>`).join("") || '<p class="text-sm text-slate-400">No lessons.</p>'}</div>`); }).join("") || card(empty("users", "No children linked to this account"))}</div>
+        <div class="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">${eventsCard()}${messagesCard()}</div>`;
+    }
+    const st = students(), day = lastDay(), ta = dayAttendance(day);
+    const unpaid = D.invoices.filter((i) => i.status !== "paid" && st.some((s) => s.id === i.student_id)).reduce((a, i) => a + Number(i.amount || 0), 0);
+    const h = new Date().getHours();
+    const quick = me.role === "teacher" ? btn("Take register", `data-go="attendance"`, "primary", "md", "clipboard-check") : me.role === "bursar" ? btn("New invoice", `data-act="new-invoice"`, "primary", "md", "plus") : btn("Import with AI", `data-go="import"`, "secondary", "md", "upload-cloud") + btn("Add student", `data-act="add-student"`, "primary", "md", "user-plus");
+    return pageHeader(`Good ${h < 12 ? "morning" : h < 17 ? "afternoon" : "evening"}, ${me.name.split(" ")[0]}`, `${school().name} · ${nice(today())}`, [], quick) +
+      `<div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        ${stat(me.role === "teacher" ? "Students in my classes" : "Total students", st.length, "graduation-cap", "oasis")}
+        ${stat(`Attendance${day === today() ? " today" : " · " + nice(day)}`, ta.rate === null ? "—" : ta.rate + "%", "clipboard-check", "emerald", `${ta.marked} marked`)}
+        ${me.role === "teacher" ? stat("My classes", myClassIds().length, "school", "sky") : stat("Staff", D.staff.length, "briefcase", "sky")}
+        ${me.role === "teacher" ? stat("Registers not taken today", dayAttendance(today()).byClass.filter((c) => !c.done).length, "clock", "amber") : stat("Unpaid fees", money(unpaid), "credit-card", "amber")}
+      </div>
+      <div class="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">
+        ${card(cardHead("Class registers", day === today() ? "Today" : `Last school day · ${nice(day)}`, btn("Attendance", `data-go="attendance"`, "ghost", "sm")) + `<div class="space-y-4">${ta.byClass.map((c) => `<div><div class="flex items-center justify-between text-sm"><span class="font-medium text-slate-700">${esc(clsName(c.cid))}</span><span class="text-xs text-slate-500">${c.done ? `${c.present}/${c.n} present` : "Not taken"}</span></div><div class="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-oasis-500" style="width:${c.done && c.n ? Math.round((c.present / c.n) * 100) : 0}%"></div></div></div>`).join("") || empty("school", "No classes yet")}</div>`, "xl:col-span-2")}
+        ${eventsCard()}
+      </div>
+      <div class="mt-5">${messagesCard()}</div>`;
+  },
+  platform() {
+    return pageHeader("Platform", "OASIS developer view of this copy of OASIS.", crumbs("Platform")) +
+      `<div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">${stat("Schools", 1, "building-2")}${stat("Students", D.students.length, "graduation-cap", "emerald")}${stat("Staff", D.staff.length, "briefcase", "sky")}${stat("Classes", D.classes.length, "school", "amber")}</div>
+      <div class="mt-5">${card(cardHead(school().name, `${school().district || ""} · Approved`, badge("Approved", "success")) + `<p class="text-sm text-slate-600">${accounts().length} accounts can sign in: head teacher, bursar, teachers, parents, students and the developer.</p><div class="mt-4 flex flex-wrap gap-2">${btn("Edit school details", `data-act="edit-school"`, "secondary", "md", "pencil")}${btn("Import a school file", `data-go="import"`, "primary", "md", "upload-cloud")}</div>`)}</div>`;
+  },
+  students() {
+    const list = students().filter((s) => (!ui.cls || s.class_id === ui.cls) && (!ui.q || `${s.name} ${s.adm || ""}`.toLowerCase().includes(ui.q.toLowerCase()))).sort((a, b) => a.name.localeCompare(b.name));
+    return pageHeader(me.role === "teacher" ? "My Students" : "Student Management", `${students().length} students`, crumbs("Students"), canEdit() ? btn("Import with AI", `data-go="import"`, "secondary", "md", "upload-cloud") + btn("Add student", `data-act="add-student"`, "primary", "md", "user-plus") : "") +
+      `<div class="mb-4 flex flex-wrap gap-2"><div class="relative w-full max-w-xs">${ic("search", "pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400")}<input id="q" class="${input} pl-9" placeholder="Search name or admission no" value="${esc(ui.q)}"></div><select id="cf" class="${input} max-w-[220px]"><option value="">All classes</option>${D.classes.filter((c) => myClassIds().includes(c.id)).map((c) => `<option value="${esc(c.id)}" ${ui.cls === c.id ? "selected" : ""}>${esc(clsName(c.id))}</option>`).join("")}</select></div>` +
+      card(list.length ? `<div class="overflow-x-auto"><table class="stack w-full text-sm">${th(["Student", "Class", "Parents / guardians", "Attendance", ...(me.role === "teacher" ? [] : ["Fees owed"])])}<tbody>${list.map((s) => { const a = attStats(s.id); return `<tr data-student="${esc(s.id)}" class="cursor-pointer border-b border-slate-50 transition last:border-0 hover:bg-slate-50/70"><td class="${td}"><div class="flex items-center gap-3">${avatar(s.name, 34)}<div><p class="font-semibold text-slate-800">${esc(s.name)}</p><p class="text-xs text-slate-400">${esc([s.adm, s.gender].filter(Boolean).join(" · "))}</p></div></div></td><td class="${td} text-slate-600">${esc(clsName(s.class_id))}</td><td class="${td} text-xs text-slate-600">${(s.guardians || []).map((g) => `<p>${esc(g.name)} <span class="text-slate-400">${esc(g.phone || "")}</span></p>`).join("") || "—"}</td><td class="${td}">${a.rate === null ? "—" : badge(a.rate + "%", a.rate >= 90 ? "success" : a.rate >= 75 ? "warning" : "danger")}</td>${me.role === "teacher" ? "" : `<td class="${td} font-medium text-slate-700">${money(feeStats(s.id).outstanding)}</td>`}</tr>`; }).join("")}</tbody></table></div>` : empty("graduation-cap", "No students match", "Try another search or class."), "!p-0 overflow-hidden");
+  },
+  attendance() {
+    const mine = D.classes.filter((c) => myClassIds().includes(c.id));
+    if (!ui.att.cls || !mine.some((c) => c.id === ui.att.cls)) ui.att.cls = mine[0]?.id || "";
+    const kids = D.students.filter((s) => s.class_id === ui.att.cls).sort((a, b) => a.name.localeCompare(b.name));
+    const existing = D.attendance.find((a) => a.date === ui.att.date && a.class_id === ui.att.cls);
+    const marks = { ...(existing?.marks || {}), ...ui.att.marks };
+    const cnt = (k) => kids.filter((s) => marks[s.id] === k).length;
+    const tone = { present: "bg-emerald-500 text-white border-emerald-500", late: "bg-amber-500 text-white border-amber-500", absent: "bg-rose-500 text-white border-rose-500", excused: "bg-oasis-500 text-white border-oasis-500" };
+    return pageHeader("Attendance", existing ? `Register taken for ${nice(ui.att.date)} - saving updates it.` : `Take the register for ${nice(ui.att.date)}.`, crumbs("Attendance")) +
+      `<div class="mb-4 flex flex-wrap items-center gap-2"><select id="ac" class="${input} max-w-[220px]">${mine.map((c) => `<option value="${esc(c.id)}" ${ui.att.cls === c.id ? "selected" : ""}>${esc(clsName(c.id))}</option>`).join("")}</select><input type="date" id="ad" class="${input} max-w-[180px]" value="${esc(ui.att.date)}" max="${today()}">${btn("Mark all present", `data-act="all-present"`, "secondary", "md", "check-check")}</div>
+      <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">${[["Present", "present", "text-emerald-600"], ["Late", "late", "text-amber-600"], ["Absent", "absent", "text-rose-600"], ["Excused", "excused", "text-oasis-600"]].map(([l, k, c]) => `<div class="rounded-[18px] border border-slate-200/70 bg-white p-4 shadow-card"><p class="text-2xl font-bold text-slate-900">${cnt(k)}</p><p class="text-xs font-medium ${c}">${l}</p></div>`).join("")}</div>` +
+      card(kids.length ? `<div class="divide-y divide-slate-100">${kids.map((s) => `<div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3"><div class="flex items-center gap-3">${avatar(s.name, 34)}<span class="text-sm font-semibold text-slate-800">${esc(s.name)}</span></div><div class="flex flex-wrap gap-1.5">${["present", "late", "absent", "excused"].map((k) => `<button data-mark="${esc(s.id)}:${k}" aria-pressed="${marks[s.id] === k}" class="h-8 rounded-lg border px-3 text-xs font-semibold transition ${marks[s.id] === k ? tone[k] : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div></div>`).join("")}</div>
+      <div class="flex items-center justify-between border-t border-slate-100 px-5 py-4"><span class="text-xs text-slate-500">${kids.filter((s) => !marks[s.id]).length} not marked</span>${btn("Save register", `data-act="save-register"`, "primary", "md", "save")}</div>` : empty("users", "No students in this class"), "!p-0 overflow-hidden");
+  },
+  fees() {
+    const ids = new Set(students().map((s) => s.id));
+    const all = D.invoices.filter((i) => ids.has(i.student_id));
+    const inv = all.filter((i) => ui.fee === "all" || (ui.fee === "unpaid" ? i.status !== "paid" : i.status === "paid")).sort((a, b) => (b.due || "").localeCompare(a.due || ""));
+    const billed = all.reduce((a, i) => a + Number(i.amount || 0), 0), paid = all.filter((i) => i.status === "paid").reduce((a, i) => a + Number(i.amount || 0), 0);
+    const staffFees = ["school_admin", "bursar", "super_admin"].includes(me.role);
+    return pageHeader(staffFees ? "Finance & Fees" : "Fees", me.role === "parent" ? "Your children's school fees." : "Invoices and payments.", crumbs("Fees"), staffFees ? btn("Invoice a class", `data-act="class-invoice"`, "secondary", "md", "layers") + btn("New invoice", `data-act="new-invoice"`, "primary", "md", "plus") : "") +
+      `<div class="grid grid-cols-1 gap-5 sm:grid-cols-3">${stat("Billed", money(billed), "receipt", "oasis")}${stat("Paid", money(paid), "check-circle-2", "emerald")}${stat("Outstanding", money(billed - paid), "alert-circle", "amber")}</div>
+      <div class="my-4 flex gap-2">${["all", "unpaid", "paid"].map((k) => `<button data-fee="${k}" class="rounded-full px-4 py-2 text-sm font-semibold transition ${ui.fee === k ? "bg-oasis-500 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div>` +
+      card(inv.length ? `<div class="overflow-x-auto"><table class="stack w-full text-sm">${th(["Student", "For", "Amount", "Due", "Status", ...(staffFees ? [""] : [])])}<tbody>${inv.map((i) => { const s = D.students.find((x) => x.id === i.student_id); return `<tr class="border-b border-slate-50 last:border-0"><td class="${td}"><p class="font-semibold text-slate-800">${esc(s?.name || "—")}</p><p class="text-xs text-slate-400">${esc(clsName(s?.class_id))}</p></td><td class="${td} text-slate-600">${esc(i.description)}</td><td class="${td} font-medium text-slate-800">${money(i.amount)}</td><td class="${td} text-slate-500">${nice(i.due)}</td><td class="${td}">${status(i.status)}</td>${staffFees ? `<td class="${td} text-right">${i.status !== "paid" ? btn("Mark paid", `data-paid="${esc(i.id)}"`, "secondary", "sm") : ""}</td>` : ""}</tr>`; }).join("")}</tbody></table></div>` : empty("receipt", "No invoices"), "!p-0 overflow-hidden");
+  },
+  staff() {
+    return pageHeader("Staff Management", `${D.staff.length} staff`, crumbs("Staff"), btn("Add staff", `data-act="add-staff"`, "primary", "md", "user-plus")) +
+      card(D.staff.length ? `<div class="overflow-x-auto"><table class="stack w-full text-sm">${th(["Name", "Role", "Class teacher of", "Contact", ""])}<tbody>${[...D.staff].sort((a, b) => a.name.localeCompare(b.name)).map((s) => `<tr class="border-b border-slate-50 last:border-0"><td class="${td}"><div class="flex items-center gap-3">${avatar(s.name, 34)}<p class="font-semibold text-slate-800">${esc(s.name)}</p></div></td><td class="${td} text-slate-600">${esc(s.title || "—")}<p class="text-xs text-slate-400">${esc(s.dept || "")}</p></td><td class="${td} text-slate-600">${esc(D.classes.filter((c) => c.teacher_id === s.id).map((c) => clsName(c.id)).join(", ") || "—")}</td><td class="${td} text-xs text-slate-500">${esc(s.phone || "")}<p>${esc(s.email || "")}</p></td><td class="${td} text-right">${btn("Remove", `data-delstaff="${esc(s.id)}"`, "danger", "sm")}</td></tr>`).join("")}</tbody></table></div>` : empty("briefcase", "No staff yet"), "!p-0 overflow-hidden");
+  },
+  classes() {
+    return pageHeader("School Setup", "Classes, streams and class teachers.", crumbs("School Setup"), btn("Add class", `data-act="add-class"`, "primary", "md", "plus")) +
+      `<div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">${[...D.classes].sort((a, b) => clsName(a.id).localeCompare(clsName(b.id))).map((c) => { const n = D.students.filter((s) => s.class_id === c.id).length; return card(`<div class="flex items-start justify-between"><span class="flex h-10 w-10 items-center justify-center rounded-xl bg-oasis-50 text-oasis-600">${ic("school", "h-5 w-5")}</span>${btn("Edit", `data-editclass="${esc(c.id)}"`, "ghost", "sm", "pencil")}</div><p class="mt-4 text-lg font-bold text-slate-900">${esc(clsName(c.id))}</p><p class="mt-1 text-sm text-slate-500">${n} students · ${esc(staffName(c.teacher_id))}</p>`); }).join("") || card(empty("school", "No classes yet"))}</div>`;
+  },
+  timetable() {
+    const options = me.role === "parent" || me.role === "student" ? [...new Set(students().map((s) => s.class_id))] : myClassIds();
+    if (!ui.tt || !options.includes(ui.tt)) ui.tt = options[0] || "";
+    const rows = D.timetable.filter((t) => t.class_id === ui.tt);
+    return pageHeader("Timetable", clsName(ui.tt), crumbs("Timetable"), canEdit() ? btn("Add lesson", `data-act="add-lesson"`, "primary", "md", "plus") : "") +
+      `<div class="mb-4"><select id="tt" class="${input} max-w-[220px]">${options.map((c) => `<option value="${esc(c)}" ${ui.tt === c ? "selected" : ""}>${esc(clsName(c))}</option>`).join("")}</select></div>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">${DAYS.map((d, i) => card(`<p class="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">${d}</p><div class="space-y-2">${rows.filter((t) => t.day === i + 1).sort((a, b) => a.start.localeCompare(b.start)).map((t) => `<div class="rounded-xl bg-oasis-50/70 px-3 py-2"><div class="flex items-start justify-between gap-2"><p class="text-sm font-semibold text-slate-800">${esc(t.subject)}</p>${canEdit() ? `<button data-dellesson="${esc(t.id)}" class="text-slate-300 hover:text-rose-500" aria-label="Remove lesson">${ic("x", "h-3.5 w-3.5")}</button>` : ""}</div><p class="text-xs text-slate-500">${esc(t.start)}–${esc(t.end)} · ${esc(t.room || "")}</p></div>`).join("") || '<p class="text-xs text-slate-400">No lessons</p>'}</div>`, "!p-4")).join("")}</div>`;
+  },
+  messages() {
+    return pageHeader("Communication", "Announcements to parents, staff and students.", crumbs("Communication"), isStaffRole() ? btn("New message", `data-act="new-message"`, "primary", "md", "send") : "") +
+      card(D.messages.length ? `<div class="divide-y divide-slate-100">${[...D.messages].sort((a, b) => (b.at || "").localeCompare(a.at || "")).map((m) => `<div class="flex gap-3 px-5 py-4">${avatar(m.from || "OASIS", 36)}<div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><p class="text-sm font-semibold text-slate-800">${esc(m.subject)}</p>${badge(m.audience || "everyone", "info")}</div><p class="mt-1 text-sm text-slate-600">${esc(m.body)}</p><p class="mt-1 text-xs text-slate-400">${esc(m.from || "")} · ${nice((m.at || "").slice(0, 10))}</p></div></div>`).join("")}</div>` : empty("megaphone", "No messages yet"), "!p-0 overflow-hidden");
+  },
+  events() {
+    return pageHeader("Calendar", "What's coming up at school.", crumbs("Calendar"), canEdit() ? btn("Add event", `data-act="new-event"`, "primary", "md", "plus") : "") +
+      card(D.events.length ? `<div class="divide-y divide-slate-100">${[...D.events].sort((a, b) => a.date.localeCompare(b.date)).map((e) => { const d = new Date(e.date + "T12:00:00"); return `<div class="flex items-center gap-4 px-5 py-3.5 ${e.date < today() ? "opacity-60" : ""}"><div class="flex h-12 w-12 flex-shrink-0 flex-col items-center justify-center rounded-xl bg-oasis-50 text-oasis-700"><span class="text-[10px] font-semibold uppercase">${d.toLocaleDateString("en-GB", { month: "short" })}</span><span class="text-base font-bold leading-none">${d.getDate()}</span></div><div class="min-w-0 flex-1"><p class="text-sm font-semibold text-slate-800">${esc(e.title)}</p><p class="text-xs capitalize text-slate-400">${esc(e.type || "event")} · ${nice(e.date)}</p></div>${canEdit() ? btn("Remove", `data-delevent="${esc(e.id)}"`, "danger", "sm") : ""}</div>`; }).join("")}</div>` : empty("calendar", "No events"), "!p-0 overflow-hidden");
+  },
+  import() {
+    return pageHeader("Import with AI", "Upload a school's file - Excel in any layout, CSV, a PDF class list or a photo of a register. Claude finds the students, parents, staff and classes; you check them and import.", crumbs("Import")) +
+      card(`<label class="flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed border-oasis-300 bg-oasis-50/50 px-6 py-10 text-center transition hover:bg-oasis-50"><input id="file" type="file" class="sr-only" accept=".xlsx,.xls,.xlsm,.ods,.csv,.tsv,.txt,.pdf,.png,.jpg,.jpeg,.webp"><span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-oasis-500 shadow-card">${ic("upload-cloud", "h-6 w-6")}</span><p class="mt-3 text-sm font-semibold text-slate-800">Choose a file or drop it here</p><p class="mt-1 text-xs text-slate-500">Excel · CSV · PDF · photo</p></label>
+      ${importBusy ? `<p class="mt-4 flex items-center gap-2 rounded-xl bg-oasis-50 px-3 py-2.5 text-sm text-oasis-700">${ic("loader-2", "h-4 w-4 animate-spin")}<span>${esc(importBusy)}</span></p>` : ""}`) +
+      (importResult ? `<div class="mt-5">${importPreview()}</div>` : "");
+  },
+  ai() {
+    return pageHeader("OASIS AI", me.role === "parent" ? "Ask about your children - attendance, fees, timetable and school news." : me.role === "student" ? "Ask about your timetable, attendance and school news." : "Ask about attendance, students, fees, staff, timetables and events. Answers come from your own OASIS data.", crumbs("OASIS AI")) +
+      `<div class="h-[calc(100vh-230px)] min-h-[480px] overflow-hidden rounded-2xl border border-slate-200 bg-white">${chatBox(false)}</div>`;
+  },
+};
+const SUGG = {
+  school_admin: ["How is attendance this week?", "Which students owe the most fees?", "Who has been absent this month?", "Give me a summary of the school"],
+  teacher: ["Who was absent in my class this week?", "Which of my students have poor attendance?", "What's my timetable on Monday?"],
+  bursar: ["How much is outstanding in fees?", "Which students owe the most?", "Fees summary by class"],
+  parent: ["How is my child's attendance?", "Do I owe any school fees?", "What's coming up at school?"],
+  student: ["What's on my timetable today?", "How is my attendance?", "What events are coming up?"],
+  super_admin: ["Give me an overview of this school", "Which class has the lowest attendance?", "What data is missing for this school?"],
+};
+function chatBox(panel) {
+  return `<div class="flex h-full min-h-0 flex-col">
+    <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-3"><span class="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-oasis-300 to-oasis-600 text-white">${ic("sparkles", "h-[18px] w-[18px]")}</span><div class="min-w-0 flex-1"><p class="text-sm font-semibold text-slate-900">OASIS AI</p><p class="truncate text-xs text-slate-500">Answers from ${me.role === "parent" ? "your children's records" : me.role === "student" ? "your own records" : me.role === "teacher" ? "your classes" : esc(school().name)}</p></div>
+    ${chat.length ? `<button data-act="new-chat" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="New chat" title="New chat">${ic("rotate-ccw", "h-4 w-4")}</button>` : ""}${panel ? `<button data-act="ai-close" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">${ic("x", "h-4 w-4")}</button>` : ""}</div>
+    <div class="msgs thin min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+      ${chat.length ? "" : `<div class="py-6 text-center"><p class="text-xl font-bold tracking-tight text-slate-900">Ask about your school</p><p class="mx-auto mt-1 max-w-sm text-sm text-slate-500">Attendance, students, fees, staff, timetables and events - answered from live OASIS data.</p>${sample ? "" : '<p class="mx-auto mt-3 max-w-sm rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">OASIS AI needs Claude - open OASIS in the Claude app.</p>'}<div class="mt-5 flex flex-wrap justify-center gap-2">${SUGG[me.role].map((s) => `<button data-ask="${esc(s)}" class="rounded-full border border-oasis-200 bg-oasis-50 px-3 py-1.5 text-xs font-medium text-oasis-700 hover:bg-oasis-100">${esc(s)}</button>`).join("")}</div></div>`}
+      ${chat.map((m, i) => `<div class="flex ${m.role === "user" ? "justify-end" : "justify-start"}"><div data-msg="${i}" class="max-w-[88%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${m.role === "user" ? "bg-oasis-500 text-white" : m.error ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-800"}">${m.content ? esc(m.content) : ic("loader-2", "h-4 w-4 animate-spin")}</div></div>`).join("")}
+    </div>
+    <form id="askf" class="flex items-end gap-2 border-t border-slate-100 p-3"><textarea id="askt" rows="1" placeholder="Ask OASIS AI…" aria-label="Your question" class="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2.5 text-[15px] outline-none focus:border-oasis-400 focus:ring-2 focus:ring-oasis-100"></textarea><button ${aiBusy ? "disabled" : ""} class="grid h-11 w-11 place-items-center rounded-xl bg-oasis-500 text-white transition hover:bg-oasis-600 disabled:opacity-50" aria-label="Send">${ic("arrow-up", "h-5 w-5")}</button></form>
+  </div>`;
+}
+
+/* ============ forms ============ */
+function modal(inner, wide = false) { $("#modal").innerHTML = `<div class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4" data-backdrop><div class="fade max-h-[90vh] w-full ${wide ? "max-w-2xl" : "max-w-lg"} overflow-y-auto rounded-2xl bg-white p-6 shadow-popover">${inner}</div></div>`; icons(); }
+const closeModal = () => { $("#modal").innerHTML = ""; };
+function form(title, fields, onSubmit) {
+  modal(`<form id="mf"><h2 class="text-lg font-bold text-slate-900">${esc(title)}</h2><div class="mt-5 space-y-4">${fields.map((f) => `<label class="block"><span class="mb-1.5 block text-sm font-medium text-slate-700">${esc(f.label)}</span>${f.type === "select" ? `<select name="${f.k}" class="${input}" ${f.req ? "required" : ""}>${f.opts.map(([v, l]) => `<option value="${esc(v)}" ${String(f.v ?? "") === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : f.type === "area" ? `<textarea name="${f.k}" class="${input} h-28 py-2" ${f.req ? "required" : ""}>${esc(f.v ?? "")}</textarea>` : `<input name="${f.k}" type="${f.type || "text"}" value="${esc(f.v ?? "")}" class="${input}" ${f.req ? "required" : ""}>`}</label>`).join("")}</div><p id="ferr" class="mt-3 text-sm text-rose-600"></p><div class="mt-4 flex justify-end gap-2">${btn("Cancel", `type="button" data-act="close"`, "secondary")}${btn("Save", `type="submit"`, "primary")}</div></form>`);
+  $("#mf").onsubmit = async (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { await onSubmit(v); closeModal(); } catch (err) { $("#ferr").textContent = err?.message || "Couldn't save - try again."; } };
+  $("#mf").querySelector("input,select,textarea")?.focus();
+}
+const classOpts = (blank) => [...(blank ? [["", blank]] : []), ...D.classes.map((c) => [c.id, clsName(c.id)])];
+const studentOpts = () => [...students()].sort((a, b) => a.name.localeCompare(b.name)).map((s) => [s.id, `${s.name} (${clsName(s.class_id)})`]);
+function studentForm(s = {}) {
+  const g = s.guardians || [];
+  form(s.id ? "Edit student" : "Add student", [
+    { k: "name", label: "Full name", v: s.name, req: true }, { k: "adm", label: "Admission number", v: s.adm }, { k: "class_id", label: "Class", type: "select", opts: classOpts("No class"), v: s.class_id },
+    { k: "gender", label: "Gender", type: "select", opts: [["", "—"], ["male", "Male"], ["female", "Female"]], v: s.gender }, { k: "dob", label: "Date of birth", type: "date", v: s.dob },
+    { k: "g1n", label: "Parent / guardian name", v: g[0]?.name }, { k: "g1p", label: "Parent phone", type: "tel", v: g[0]?.phone }, { k: "g1r", label: "Relationship", v: g[0]?.relationship },
+    { k: "g2n", label: "Second parent name", v: g[1]?.name }, { k: "g2p", label: "Second parent phone", type: "tel", v: g[1]?.phone },
+  ], async (v) => {
+    const guardians = [[v.g1n, v.g1p, v.g1r], [v.g2n, v.g2p, ""]].filter(([n, p]) => n || p).map(([n, p, r]) => ({ name: n || "Parent/Guardian", phone: p || null, email: null, relationship: r || null }));
+    await save("students", s.id || id(), { name: v.name.trim(), adm: v.adm.trim() || null, class_id: v.class_id || null, gender: v.gender || null, dob: v.dob || null, status: "active", guardians });
+  });
+}
+function studentDrawer(sid) {
+  const s = D.students.find((x) => x.id === sid); if (!s) return;
+  const a = attStats(s.id), f = feeStats(s.id);
+  modal(`<div class="flex items-start justify-between gap-3"><div class="flex items-center gap-3">${avatar(s.name, 48)}<div><h2 class="text-lg font-bold text-slate-900">${esc(s.name)}</h2><p class="text-xs text-slate-500">${esc(clsName(s.class_id))} · Adm ${esc(s.adm || "—")}${s.dob ? " · born " + nice(s.dob) : ""}</p></div></div>${btn("Close", `data-act="close"`, "ghost", "sm")}</div>
+  <div class="mt-5 grid grid-cols-3 gap-3">${[[a.rate === null ? "—" : a.rate + "%", "Attendance"], [a.absent, "Days absent"], [me.role === "teacher" ? "—" : money(f.outstanding), "Fees owed"]].map(([v, l]) => `<div class="rounded-xl bg-slate-50 p-3"><p class="text-lg font-bold text-slate-900">${esc(v)}</p><p class="text-[11px] text-slate-500">${esc(l)}</p></div>`).join("")}</div>
+  <p class="mt-5 text-xs font-semibold uppercase tracking-wide text-slate-400">Parents / guardians</p><div class="mt-2 space-y-2">${(s.guardians || []).map((g) => `<div class="flex items-center gap-3 rounded-xl border border-slate-100 p-3">${avatar(g.name, 32)}<div><p class="text-sm font-semibold text-slate-800">${esc(g.name)} ${g.relationship ? `<span class="font-normal text-slate-400">(${esc(g.relationship)})</span>` : ""}</p><p class="text-xs text-slate-500">${esc([g.phone, g.email].filter(Boolean).join(" · "))}</p></div></div>`).join("") || '<p class="text-sm text-slate-400">None on file.</p>'}</div>
+  ${canEdit() ? `<div class="mt-6 flex gap-2">${btn("Edit", `data-act="edit-student" data-id="${esc(s.id)}"`, "secondary", "md", "pencil")}${btn("Delete", `data-act="delete-student" data-id="${esc(s.id)}"`, "danger", "md", "trash-2")}</div>` : ""}`);
+}
+const notice = (t, body) => modal(`<h2 class="text-lg font-bold text-slate-900">${esc(t)}</h2><p class="mt-2 text-sm text-slate-600">${esc(body)}</p><div class="mt-5 flex justify-end">${btn("OK", `data-act="close"`)}</div>`);
+
+/* ============ events ============ */
+document.addEventListener("click", async (e) => {
+  if (e.target.matches?.("[data-backdrop]")) return closeModal();
+  const t = e.target.closest("[data-go],[data-act],[data-login],[data-student],[data-mark],[data-fee],[data-paid],[data-ask],[data-delstaff],[data-editclass],[data-dellesson],[data-delevent]");
+  if (!t) { if (profileOpen && !e.target.closest("#modal")) { profileOpen = false; render(); } return; }
+  const d = t.dataset;
+  const label = (txt) => { const sp = t.querySelector("span"); (sp || t).textContent = txt; };
+  if (d.go) { e.preventDefault(); closeModal(); return go(d.go); }
+  if (d.login) { me = accounts().find((a) => a.key === d.login); try { localStorage.setItem("oasis.me", d.login); } catch {} chat = []; view = "home"; location.hash = "home"; return render(); }
+  if (d.student) return studentDrawer(d.student);
+  if (d.mark) { const [sid, k] = d.mark.split(":"); ui.att.marks[sid] = k; return render(); }
+  if (d.fee) { ui.fee = d.fee; return render(); }
+  if (d.paid) return patch("invoices", d.paid, { status: "paid", paid_on: today() });
+  if (d.ask) return askAi(d.ask);
+  if (d.delstaff) { if (t.dataset.sure) await del("staff", d.delstaff); else { t.dataset.sure = 1; label("Confirm"); } return; }
+  if (d.dellesson) return del("timetable", d.dellesson);
+  if (d.delevent) return del("events", d.delevent);
+  if (d.editclass) { const c = cls(d.editclass); return form("Edit class", [{ k: "name", label: "Class", v: c.name, req: true }, { k: "stream", label: "Stream", v: c.stream }, { k: "teacher_id", label: "Class teacher", type: "select", opts: [["", "None"], ...D.staff.map((s) => [s.id, s.name])], v: c.teacher_id }], (v) => save("classes", c.id, { name: v.name.trim(), stream: v.stream.trim() || null, teacher_id: v.teacher_id || null })); }
+  switch (d.act) {
+    case "logout": e.preventDefault(); me = null; chat = []; profileOpen = false; aiPanel = false; try { localStorage.removeItem("oasis.me"); } catch {} return render();
+    case "close": return closeModal();
+    case "menu": menuOpen = true; return render();
+    case "close-menu": menuOpen = false; return render();
+    case "profile": profileOpen = !profileOpen; return render();
+    case "ai-open": aiPanel = true; return render();
+    case "ai-close": aiPanel = false; return render();
+    case "add-student": return studentForm();
+    case "edit-student": return studentForm(D.students.find((s) => s.id === d.id));
+    case "delete-student": if (t.dataset.sure) { await del("students", d.id); closeModal(); } else { t.dataset.sure = 1; label("Tap again to delete"); } return;
+    case "all-present": for (const s of D.students.filter((s) => s.class_id === ui.att.cls)) ui.att.marks[s.id] = "present"; return render();
+    case "save-register": {
+      const existing = D.attendance.find((a) => a.date === ui.att.date && a.class_id === ui.att.cls);
+      const marks = { ...(existing?.marks || {}), ...ui.att.marks };
+      t.disabled = true; label("Saving…");
+      await save("attendance", `${ui.att.date}_${ui.att.cls}`, { date: ui.att.date, class_id: ui.att.cls, marks, by: me.name });
+      ui.att.marks = {}; return;
+    }
+    case "new-invoice": return form("New invoice", [{ k: "student_id", label: "Student", type: "select", opts: studentOpts(), req: true }, { k: "description", label: "For", v: "Term fees", req: true }, { k: "amount", label: "Amount (UGX)", type: "number", req: true }, { k: "due", label: "Due date", type: "date", v: daysAgo(-30) }], (v) => save("invoices", id(), { student_id: v.student_id, description: v.description.trim(), amount: Number(v.amount), due: v.due || null, status: "unpaid" }));
+    case "class-invoice": return form("Invoice a whole class", [{ k: "class_id", label: "Class", type: "select", opts: classOpts(), req: true }, { k: "description", label: "For", v: "Term fees", req: true }, { k: "amount", label: "Amount per student (UGX)", type: "number", req: true }, { k: "due", label: "Due date", type: "date", v: daysAgo(-30) }], async (v) => {
+      const kids = D.students.filter((s) => s.class_id === v.class_id);
+      if (!kids.length) throw new Error("That class has no students.");
+      await many(kids.map((s) => () => save("invoices", id(), { student_id: s.id, description: v.description.trim(), amount: Number(v.amount), due: v.due || null, status: "unpaid" })));
+    });
+    case "add-staff": return form("Add staff", [{ k: "name", label: "Full name", req: true }, { k: "title", label: "Job title", v: "Teacher" }, { k: "dept", label: "Department" }, { k: "phone", label: "Phone", type: "tel" }, { k: "email", label: "Email", type: "email" }], (v) => save("staff", id(), { name: v.name.trim(), title: v.title.trim() || null, dept: v.dept.trim() || null, phone: v.phone.trim() || null, email: v.email.trim() || null }));
+    case "add-class": return form("Add class", [{ k: "name", label: "Class", v: "P1", req: true }, { k: "stream", label: "Stream" }, { k: "teacher_id", label: "Class teacher", type: "select", opts: [["", "None"], ...D.staff.map((s) => [s.id, s.name])] }], (v) => save("classes", id(), { name: v.name.trim(), stream: v.stream.trim() || null, teacher_id: v.teacher_id || null }));
+    case "add-lesson": return form("Add lesson", [{ k: "class_id", label: "Class", type: "select", opts: classOpts(), v: ui.tt, req: true }, { k: "day", label: "Day", type: "select", opts: DAYS.map((x, i) => [i + 1, x]) }, { k: "start", label: "Starts", type: "time", v: "08:00", req: true }, { k: "end", label: "Ends", type: "time", v: "08:40", req: true }, { k: "subject", label: "Subject", req: true }, { k: "room", label: "Room" }], (v) => save("timetable", id(), { class_id: v.class_id, day: Number(v.day), start: v.start, end: v.end, subject: v.subject.trim(), room: v.room.trim() || null }));
+    case "new-message": return form("New message", [{ k: "subject", label: "Subject", req: true }, { k: "audience", label: "To", type: "select", opts: [["everyone", "Everyone"], ["parents", "Parents"], ["staff", "Staff"], ["students", "Students"]] }, { k: "body", label: "Message", type: "area", req: true }], (v) => save("messages", id(), { subject: v.subject.trim(), body: v.body.trim(), audience: v.audience, from: me.name, at: new Date().toISOString() }));
+    case "new-event": return form("Add event", [{ k: "title", label: "Event", req: true }, { k: "date", label: "Date", type: "date", v: today(), req: true }, { k: "type", label: "Type", type: "select", opts: [["event", "Event"], ["exam", "Exam"], ["holiday", "Holiday"], ["meeting", "Meeting"], ["sports", "Sports"]] }], (v) => save("events", id(), { title: v.title.trim(), date: v.date, type: v.type }));
+    case "edit-school": return form("School details", [{ k: "name", label: "School name", v: school().name, req: true }, { k: "district", label: "District", v: school().district }], (v) => save("school", "info", { name: v.name.trim(), district: v.district.trim() || null }));
+    case "new-chat": chat = []; return render();
+    case "do-import": return doImport(t, label);
+    case "drop-import": importResult = null; return render();
+  }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "q" || e.target.id === "gs") { ui.q = e.target.value; if (e.target.id === "gs" && view !== "students") { view = "students"; location.hash = "students"; } render(); }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "cf") { ui.cls = e.target.value; render(); }
+  if (e.target.id === "ac") { ui.att.cls = e.target.value; ui.att.marks = {}; render(); }
+  if (e.target.id === "ad") { ui.att.date = e.target.value || today(); ui.att.marks = {}; render(); }
+  if (e.target.id === "tt") { ui.tt = e.target.value; render(); }
+  if (e.target.id === "file") { readFile(e.target.files[0]); e.target.value = ""; }
+});
+document.addEventListener("submit", (e) => { if (e.target.id === "askf") { e.preventDefault(); askAi($("#askt").value); } });
+document.addEventListener("keydown", (e) => { if (e.target.id === "askt" && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); askAi(e.target.value); } if (e.key === "Escape") { closeModal(); if (aiPanel) { aiPanel = false; render(); } } });
+document.addEventListener("dragover", (e) => { if (view === "import") e.preventDefault(); });
+document.addEventListener("drop", (e) => { if (view === "import") { e.preventDefault(); readFile(e.dataTransfer.files[0]); } });
+
+/* ============ OASIS AI ============ */
+function snapshot() {
+  const st = students();
+  const classIds = me.role === "parent" || me.role === "student" ? [...new Set(st.map((s) => s.class_id))] : myClassIds();
+  return {
+    school: school().name, today: today(), weekday: new Date().toLocaleDateString("en-GB", { weekday: "long" }), viewer: { name: me.name, role: me.role },
+    classes: classIds.map((c) => ({ name: clsName(c), class_teacher: staffName(cls(c)?.teacher_id), students: D.students.filter((s) => s.class_id === c).length })),
+    students: st.map((s) => { const a = attStats(s.id), f = feeStats(s.id); return { name: s.name, adm: s.adm, class: clsName(s.class_id), gender: s.gender, dob: s.dob, guardians: s.guardians, attendance_last_30_days: a, attendance_by_day: D.attendance.filter((x) => x.marks?.[s.id]).map((x) => `${x.date}:${x.marks[s.id]}`), fees: me.role === "teacher" ? undefined : { billed: f.billed, paid: f.paid, outstanding: f.outstanding, invoices: f.invoices.map((i) => ({ for: i.description, amount: i.amount, status: i.status, due: i.due })) } }; }),
+    staff: isStaffRole() ? D.staff.map((s) => ({ name: s.name, title: s.title, dept: s.dept, class_teacher_of: D.classes.filter((c) => c.teacher_id === s.id).map((c) => clsName(c.id)) })) : undefined,
+    timetable: D.timetable.filter((t) => classIds.includes(t.class_id)).map((t) => ({ class: clsName(t.class_id), day: DAYS[t.day - 1], start: t.start, end: t.end, subject: t.subject, room: t.room })),
+    upcoming_events: upcoming(), messages: [...D.messages].sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 10).map((m) => ({ subject: m.subject, body: m.body, to: m.audience, date: (m.at || "").slice(0, 10) })),
+  };
+}
+async function askAi(q) {
+  q = String(q || "").trim(); if (!q || aiBusy) return;
+  if (!sample) { chat.push({ role: "user", content: q }, { role: "assistant", content: "OASIS AI needs Claude - open OASIS in the Claude app.", error: true }); return render(); }
+  chat = chat.filter((m) => !m.error); chat.push({ role: "user", content: q }); aiBusy = true;
+  const scope = { parent: "They are a parent: only discuss their own children, listed below.", student: "They are a student: only discuss their own records.", teacher: "They are a teacher: the data covers only their classes.", bursar: "They are the bursar.", school_admin: "They are the head teacher with access to the whole school.", super_admin: "They are an OASIS developer looking after the platform." }[me.role];
+  const intro = `You are OASIS AI, the assistant inside OASIS, a school management system for Ugandan schools. ${scope}
+Answer ONLY from the school data below; never invent people, numbers or dates. If the data doesn't say, say so. Money is Ugandan shillings (write it like UGX 1,250,000). Attendance rates count present + late. You can't change data: to change something, tell them where in OASIS (Student Management, Attendance → Save register, Finance & Fees → New invoice, Import with AI...). Be brief and plain; use short lists. Reply in the language they write in.
+
+SCHOOL DATA (JSON):
+${JSON.stringify(snapshot()).slice(0, 150000)}`;
+  const input = chat.map((m, i) => ({ role: m.role, content: i === 0 ? `${intro}\n\nQUESTION: ${m.content}` : m.content }));
+  const bubble = { role: "assistant", content: "" }; chat.push(bubble); render();
+  try {
+    const res = await sample(input, { modelTier: "default", cache: false, onText: ({ text }) => { bubble.content = text; const el = document.querySelector(`[data-msg="${chat.length - 1}"]`); if (el) el.textContent = text; } });
+    bubble.content = res.text || bubble.content || "I couldn't find an answer.";
+  } catch (err) {
+    bubble.content = err?.code === "not_granted" ? "OASIS AI wasn't allowed to use Claude - allow it when asked and try again." : err?.code === "rate_limited" ? "OASIS AI is busy - try again in a minute." : "OASIS AI couldn't answer just now - try again."; bubble.error = true;
+  }
+  aiBusy = false; render();
+}
+
+/* ============ Import with AI ============ */
+const clean = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+const nn = (v) => clean(v) || null;
+const title = (s) => (s === s.toUpperCase() && /[A-Z]{2}/.test(s) ? s.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : s);
+const gender = (v) => { const g = clean(v).toLowerCase(); return ["m", "male", "boy", "b"].includes(g) ? "male" : ["f", "female", "girl", "g"].includes(g) ? "female" : null; };
+function date(v) {
+  const d = clean(v); if (!d) return null; let y, m, day, r = d.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (r) [y, m, day] = [+r[1], +r[2], +r[3]];
+  else if ((r = d.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/))) { [day, m, y] = [+r[1], +r[2], +r[3]]; if (y < 100) y += y > 30 ? 1900 : 2000; if (m > 12 && day <= 12) [day, m] = [m, day]; }
+  else if (/^\d{5}$/.test(d)) return new Date(Date.UTC(1899, 11, 30) + Number(d) * 864e5).toISOString().slice(0, 10);
+  else { const t = Date.parse(d); return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); }
+  const dt = new Date(Date.UTC(y, m - 1, day)); if (dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== day || y < 1900 || y > 2100) return null;
+  return dt.toISOString().slice(0, 10);
+}
+const email = (v) => { const e = clean(v).toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null; };
+const phone = (v) => { const p = clean(v); return p.replace(/\D/g, "").length >= 9 ? p : null; };
+function guardian(n, p, e, r) { const g = { name: title(clean(n)), phone: phone(p), email: email(e), relationship: nn(r) }; if (!g.name && !g.phone && !g.email) return null; if (!g.name) g.name = "Parent/Guardian"; return g; }
+function applyPlans(sheets, plans, summary) {
+  const out = { summary, students: [], staff: [], classes: new Map(), warnings: [] }, parents = [];
+  const addC = (c, s) => { if (c) { const set = out.classes.get(c) || new Set(); if (s) set.add(s); out.classes.set(c, set); } };
+  for (const sh of sheets) {
+    const pl = plans.find((p) => p.sheet_name === sh.name); if (!pl || pl.kind === "other") continue;
+    const col = (row, f) => { const i = pl.columns?.[f]; return i !== undefined && i !== null && i >= 0 ? row[i] : ""; };
+    for (const row of sh.rows.slice(Math.max(0, (pl.header_row ?? -1) + 1))) {
+      if (!row.some((c) => clean(c))) continue;
+      if (pl.kind === "students") {
+        const name = clean(col(row, "full_name")) || ["first_name", "middle_name", "last_name"].map((f) => clean(col(row, f))).filter(Boolean).join(" ");
+        if (!name || /^(total|name|student)/i.test(name)) continue;
+        const c = nn(col(row, "class")) ?? pl.class_for_all_rows ?? null, s = nn(col(row, "stream")) ?? pl.stream_for_all_rows ?? null;
+        out.students.push({ name: title(name), adm: nn(col(row, "admission_number")), cls: c, stream: s, gender: gender(col(row, "gender")), dob: date(col(row, "date_of_birth")), guardians: [guardian(col(row, "g1_name"), col(row, "g1_phone"), col(row, "g1_email"), col(row, "g1_relationship")), guardian(col(row, "g2_name"), col(row, "g2_phone"), col(row, "g2_email"), col(row, "g2_relationship"))].filter(Boolean) });
+        addC(c, s);
+      } else if (pl.kind === "staff") {
+        const name = clean(col(row, "full_name")) || ["first_name", "last_name"].map((f) => clean(col(row, f))).filter(Boolean).join(" ");
+        if (name && !/^(total|name)$/i.test(name)) out.staff.push({ name: title(name), email: email(col(row, "email")), phone: phone(col(row, "phone")), title: nn(col(row, "job_title")), dept: nn(col(row, "department")) });
+      } else if (pl.kind === "parents") { const g = guardian(col(row, "g_name"), col(row, "g_phone"), col(row, "g_email"), col(row, "g_relationship")); if (g) parents.push({ adm: nn(col(row, "admission_number")), student: nn(col(row, "student_name")), g }); }
+      else if (pl.kind === "classes") addC(nn(col(row, "class")), nn(col(row, "stream")));
+    }
+  }
+  let miss = 0;
+  for (const p of parents) { const s = out.students.find((x) => (p.adm && x.adm?.toLowerCase() === p.adm.toLowerCase()) || (p.student && x.name.toLowerCase() === p.student.toLowerCase())); if (s) { if (!s.guardians.some((g) => gKey(g) === gKey(p.g))) s.guardians.push(p.g); } else miss++; }
+  if (miss) out.warnings.push(`${miss} parent row(s) didn't match a student and were left out.`);
+  return out;
+}
+function fromDoc(raw) {
+  const out = { summary: clean(raw.summary), students: [], staff: [], classes: new Map(), warnings: raw.notes ? [clean(raw.notes)] : [] };
+  for (const s of raw.students || []) { const n = clean(s.full_name); if (!n) continue; out.students.push({ name: title(n), adm: nn(s.admission_number), cls: nn(s.class), stream: nn(s.stream), gender: gender(s.gender), dob: date(s.date_of_birth), guardians: (s.guardians || []).map((g) => guardian(g.name, g.phone, g.email, g.relationship)).filter(Boolean) }); if (nn(s.class)) { const set = out.classes.get(nn(s.class)) || new Set(); if (nn(s.stream)) set.add(nn(s.stream)); out.classes.set(nn(s.class), set); } }
+  for (const s of raw.staff || []) { const n = clean(s.full_name); if (n) out.staff.push({ name: title(n), email: email(s.email), phone: phone(s.phone), title: nn(s.job_title), dept: nn(s.department) }); }
+  return out;
+}
+const SYS = "You help OASIS, a school management system in Uganda, load a school's records from files. Ugandan classes look like Baby/Middle/Top, P1-P7, S1-S6; streams like Blue, East, A. Phones look like 0772 123456 or +256 772 123456. Never invent people or values. Reply with JSON only, no prose, no code fences.";
+const parseJson = (t) => { t = String(t || "").replace(/^```(?:json)?\s*|\s*```$/g, "").trim(); try { return JSON.parse(t); } catch { const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1)); throw new Error("Claude's answer wasn't valid - try again."); } };
+async function askJson(prompt, opts = {}) { if (!sample) throw new Error("Import with AI needs Claude - open OASIS in the Claude app."); const r = await sample(SYS + "\n\n" + prompt, { modelTier: "default", ...opts }); if (r.truncated) throw new Error("The file is too long for one reading - split it (one class per file)."); return parseJson(r.text); }
+const DOC = `Reply with JSON: {"summary":"one or two sentences: what this contains","students":[{"full_name":"","admission_number":"","class":"","stream":"","gender":"male|female|","date_of_birth":"YYYY-MM-DD","guardians":[{"name":"","phone":"","email":"","relationship":""}]}],"staff":[{"full_name":"","email":"","phone":"","job_title":"","department":""}],"notes":"anything unclear"}. List every student (with parents/guardians) and staff member; skip fees, marks and letters.`;
+let pdfLib = null;
+const loadPdf = () => (pdfLib ??= new Promise((res, rej) => { const b = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/"; const w = document.createElement("script"); w.src = b + "pdf.worker.min.js"; w.onload = () => { const s = document.createElement("script"); s.src = b + "pdf.min.js"; s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = b + "pdf.worker.min.js"; res(pdfjsLib); }; s.onerror = rej; document.head.append(s); }; w.onerror = rej; document.head.append(w); }));
+async function readFile(file) {
+  if (!file) return;
+  importResult = null;
+  const setBusy = (m) => { importBusy = m; render(); };
+  try {
+    const n = file.name.toLowerCase();
+    if (/\.(xlsx|xls|xlsm|ods|csv|tsv|txt)$/.test(n)) {
+      setBusy("Opening the spreadsheet…");
+      const buf = await file.arrayBuffer();
+      const wb = /\.(csv|tsv|txt)$/.test(n) ? XLSX.read(new TextDecoder().decode(buf), { type: "string" }) : XLSX.read(buf, { type: "array", cellDates: true });
+      const sheets = wb.SheetNames.slice(0, 30).map((s) => ({ name: s, rows: XLSX.utils.sheet_to_json(wb.Sheets[s], { header: 1, raw: false, defval: "", dateNF: "yyyy-mm-dd" }).map((r) => r.map((c) => String(c ?? "").trim())) })).filter((s) => s.rows.some((r) => r.some((c) => c)));
+      if (!sheets.length) throw new Error("The spreadsheet is empty.");
+      setBusy(`Claude is reading ${sheets.length} sheet(s)…`);
+      const plan = await askJson(`File: ${file.name}\nFirst rows of every sheet (index: cells | separated). Decide what each sheet holds and which 0-based column holds each field. If one sheet per class has no class column, put the class/stream from the sheet name or title rows in class_for_all_rows/stream_for_all_rows.\nReply with JSON: {"summary":"...","sheets":[{"sheet_name":"","kind":"students|staff|parents|classes|other","header_row":0,"columns":{"field":0},"class_for_all_rows":null,"stream_for_all_rows":null}]}\nFields - students: full_name, first_name, middle_name, last_name, admission_number, class, stream, gender, date_of_birth, g1_name, g1_phone, g1_email, g1_relationship, g2_name, g2_phone, g2_email, g2_relationship (g1 first parent, g2 second e.g. mother). staff: full_name, first_name, last_name, email, phone, job_title, department. parents (separate list): admission_number, student_name, g_name, g_phone, g_email, g_relationship. classes: class, stream.\n\n` + sheets.map((s) => `### Sheet "${s.name}" (${s.rows.length} rows)\n` + s.rows.slice(0, 25).map((r, i) => `${i}: ${r.map((c) => c.slice(0, 50)).join(" | ")}`).join("\n")).join("\n\n"));
+      importResult = applyPlans(sheets, plan.sheets || [], clean(plan.summary));
+    } else if (n.endsWith(".pdf")) {
+      setBusy("Opening the PDF…");
+      const lib = await loadPdf(); const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+      let text = "";
+      for (let i = 1; i <= Math.min(pdf.numPages, 40); i++) { const tc = await (await pdf.getPage(i)).getTextContent(); let y = null; for (const it of tc.items) { const yy = Math.round(it.transform[5]); text += (y !== null && Math.abs(yy - y) > 3 ? "\n" : " ") + it.str; y = yy; } text += "\n\n"; }
+      if (text.replace(/\s/g, "").length > 200) { setBusy("Claude is reading the PDF…"); importResult = fromDoc(await askJson(`File: ${file.name}\n${DOC}\n\nDocument text:\n${text.slice(0, 60000)}`)); }
+      else {
+        if (!imagesOk) throw new Error("This PDF is a scan and reading pictures isn't available here.");
+        const blobs = [];
+        for (let i = 1; i <= Math.min(pdf.numPages, 6); i++) { setBusy(`Preparing page ${i}…`); const p = await pdf.getPage(i), vp = p.getViewport({ scale: 1.6 }), c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height; await p.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise; blobs.push(await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85))); }
+        setBusy("Claude is reading the scanned pages…"); importResult = fromDoc(await askJson(`File: ${file.name} (scanned pages attached)\n${DOC}`, { images: blobs, modelTier: "complex" }));
+      }
+    } else if (/\.(png|jpe?g|webp)$/.test(n)) {
+      if (!imagesOk) throw new Error("Reading photos isn't available in this view.");
+      setBusy("Claude is reading the photo…"); importResult = fromDoc(await askJson(`File: ${file.name} (photo attached)\n${DOC}`, { images: [file], modelTier: "complex" }));
+    } else throw new Error("Use Excel, CSV, PDF or a photo.");
+    importResult.file = file.name; importBusy = ""; render();
+  } catch (err) { importBusy = ""; importResult = null; render(); notice("Couldn't read the file", err?.code === "not_granted" ? "Claude wasn't allowed - allow it when asked and try again." : err?.message || "Try again."); }
+}
+function importPreview() {
+  const r = importResult, existing = new Set(D.students.map((s) => (s.adm || "").toLowerCase()).filter(Boolean));
+  const dupes = r.students.filter((s) => s.adm && existing.has(s.adm.toLowerCase())).length;
+  const parents = new Set(r.students.flatMap((s) => s.guardians.map(gKey))).size;
+  return card(cardHead(r.summary || "Here's what Claude found", r.file || "") +
+    `<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">${[["Students", r.students.length], ["Parents", parents], ["Staff", r.staff.length], ["Classes", r.classes.size]].map(([l, v]) => `<div class="rounded-xl bg-slate-50 p-3"><p class="text-xl font-bold text-slate-900">${v}</p><p class="text-xs text-slate-500">${l}</p></div>`).join("")}</div>
+    ${[...r.warnings, ...(dupes ? [`${dupes} student(s) are already in OASIS and will be skipped.`] : [])].map((w) => `<p class="mt-2 text-xs text-amber-700">• ${esc(w)}</p>`).join("")}
+    <div class="thin mt-4 max-h-96 overflow-auto rounded-xl border border-slate-100"><table class="stack w-full text-sm">${th(["Student", "Class", "Parents"])}<tbody>${r.students.slice(0, 200).map((s) => `<tr class="border-b border-slate-50 last:border-0"><td class="${td}"><p class="font-semibold text-slate-800">${esc(s.name)}</p><p class="text-xs text-slate-400">${esc([s.adm, s.gender, s.dob].filter(Boolean).join(" · "))}</p></td><td class="${td} text-slate-600">${esc([s.cls, s.stream].filter(Boolean).join(" ") || "—")}</td><td class="${td} text-xs text-slate-600">${s.guardians.map((g) => `<p>${esc(g.name)} <span class="text-slate-400">${esc(g.phone || "")}</span></p>`).join("") || "—"}</td></tr>`).join("")}</tbody></table></div>
+    ${r.staff.length ? `<p class="mt-3 text-xs text-slate-600"><span class="font-semibold">Staff:</span> ${esc(r.staff.map((s) => [s.name, s.title].filter(Boolean).join(" - ")).join(", "))}</p>` : ""}
+    <div class="mt-5 flex flex-wrap gap-2">${btn(`Import into ${school().name}`, `data-act="do-import"`, "primary", "md", "check")}${btn("Discard", `data-act="drop-import"`, "secondary")}</div>`);
+}
+async function doImport(b, label) {
+  const r = importResult; b.disabled = true; label("Importing…");
+  const key = (c, s) => `${(c || "").toLowerCase()}|${(s || "").toLowerCase()}`;
+  const classBy = new Map(D.classes.map((c) => [key(c.name, c.stream), c.id]));
+  const ops = [], want = new Map();
+  for (const s of r.students) if (s.cls) want.set(key(s.cls, s.stream), [s.cls, s.stream]);
+  for (const [c, set] of r.classes) if (!set.size) want.set(key(c, null), [c, null]); else for (const s of set) want.set(key(c, s), [c, s]);
+  let newClasses = 0;
+  for (const [k, [c, s]] of want) if (!classBy.has(k)) { const cid = id(); classBy.set(k, cid); newClasses++; ops.push(() => save("classes", cid, { name: c, stream: s || null, teacher_id: null })); }
+  const existing = new Set(D.students.map((s) => (s.adm || "").toLowerCase()).filter(Boolean));
+  let added = 0, skipped = 0;
+  for (const s of r.students) { if (s.adm && existing.has(s.adm.toLowerCase())) { skipped++; continue; } added++; const cid = s.cls ? classBy.get(key(s.cls, s.stream)) : null; ops.push(() => save("students", id(), { name: s.name, adm: s.adm, class_id: cid || null, gender: s.gender, dob: s.dob, status: "active", guardians: s.guardians })); }
+  const staffNames = new Set(D.staff.map((s) => s.name.toLowerCase()));
+  let staffAdded = 0;
+  for (const s of r.staff) if (!staffNames.has(s.name.toLowerCase())) { staffAdded++; ops.push(() => save("staff", id(), { name: s.name, title: s.title, dept: s.dept, phone: s.phone, email: s.email })); }
+  try { await many(ops); importResult = null; render(); notice("Imported", `Added ${added} students${skipped ? ` (${skipped} already in OASIS)` : ""}, ${staffAdded} staff and ${newClasses} new classes.`); }
+  catch (err) { b.disabled = false; label("Try again"); notice("Import stopped", err?.code === "quota_exceeded" ? "This copy of OASIS is full - remove some records first." : err?.message || "Some records may have been saved."); }
+}
+
+/* ============ install as desktop app ============ */
+function appIcon() { return new Promise((res) => { const img = new Image(); img.onload = () => { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.beginPath(); g.roundRect(0, 0, 256, 256, 56); g.fill(); const s = Math.min(176 / img.width, 176 / img.height); g.drawImage(img, (256 - img.width * s) / 2, (256 - img.height * s) / 2, img.width * s, img.height * s); res(c.toDataURL("image/png")); }; img.onerror = () => res(null); img.src = "images/logo1.png"; }); }
+claude.use("desktop").then(async (d) => {
+  if (d?.app?.dock) { const i = await appIcon(); if (i) d.app.dock.setIcon(i).catch(() => {}); return; }
+  const st = await d?.install?.state?.().catch(() => "unavailable");
+  if (st !== "available" && !(st === "installed" && d.install.open)) return;
+  const b = document.createElement("button");
+  b.className = "fixed left-5 bottom-5 z-50 inline-flex items-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-semibold text-oasis-700 shadow-lg ring-1 ring-slate-200 transition hover:bg-oasis-50";
+  b.textContent = st === "installed" ? "Open OASIS app" : "Install OASIS as an app";
+  b.onclick = () => (st === "installed" ? d.install.open() : d.install.request()).then((r) => { if (r === "installed" || r === "opened") b.remove(); }).catch(() => {});
+  document.body.append(b);
+});
+}
+</script>
+</body>
+</html>
